@@ -7,7 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.InstallStatus
@@ -75,10 +76,11 @@ private fun Int.isDownloading() = this == InstallStatus.PENDING || this == Insta
 @Composable
 private fun Strip(textRes: Int, actionRes: Int? = null, onAction: () -> Unit = {}) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-        // 48dp = TextButton's minimum touch target, so strips with and without a button are the same height.
-        Row(Modifier.padding(start = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(textRes), Modifier.weight(1f))
-            if (actionRes != null) TextButton(onClick = onAction) { Text(stringResource(actionRes)) }
+        // Fixed 48dp (TextButton's touch target) and single-line texts, so the strip keeps one height with or
+        // without a button, even with an enlarged system font where the button would squeeze the text into two lines.
+        Row(Modifier.padding(start = 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(textRes), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (actionRes != null) TextButton(onClick = onAction) { Text(stringResource(actionRes), maxLines = 1) }
         }
     }
 }
