@@ -637,8 +637,7 @@ private suspend fun loadRoute(context: Context, selection: BrigadeSelection): Ro
         Log.w("JMJ", "couldn't load line ${selection.line}", e)
         return null
     }
-    val serviceId = data.resolveServiceId(selection.date) ?: return null
-    val chain = data.services[serviceId]?.get(selection.brigade) ?: return null
+    val chain = data.brigadeDay(selection.date, selection.brigade)?.takeIf { it.isNotEmpty() } ?: return null
     // The whole day as one arc-indexed path (depot moves with no shape collapse to a point);
     // trip index == leg index, so the cursor's active trip is directly the active leg.
     val dayPath = runCatching {
@@ -657,7 +656,7 @@ private suspend fun loadRoute(context: Context, selection: BrigadeSelection): Ro
             stopsGeoJson = if (framing != null) stops else null,
             tailGeoJson = if (tail.size >= 2) lineStringGeoJson(tail) else null,
             framing = framing,
-            fakeTrack = fakeTrackFor(selection.line, data, trip),
+            fakeTrack = fakeTrackFor(trip.line ?: selection.line, data, trip),
             // Same filter as tripStopsGeoJson, so indices match the framing's stops.
             stops = trip.stops.mapNotNull { st ->
                 data.stops[st.stopId]?.let { LegStop(it.name, postNumber(st.stopId), (st.dep ?: st.arr)?.let(::hhmmToMinutes), st.onRequest) }

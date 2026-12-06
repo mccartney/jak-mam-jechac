@@ -44,10 +44,17 @@ class PipelineContractTest {
 
     @Test
     fun `brigade chain keeps pipeline order, depot moves included`() {
-        assertEquals(listOf("1", "2"), pts.keys.sorted())
+        assertEquals(listOf("1", "2", "201"), pts.keys.sorted())
         val chain = pts.getValue("1")
         assertEquals(listOf("TD-OUT", "TP-DWC", "TP-KAB", "TP-NIGHT", "TZ-IN"), chain.map { it.varCode })
         assertEquals("Dw. Centralny", chain[1].head)
+    }
+
+    @Test
+    fun `a multi-line brigade's legs carry the line they run`() {
+        assertEquals(listOf("504", "165", "504"), pts.getValue("2").map { it.line })
+        assertEquals(setOf("504"), pts.getValue("1").map { it.line }.toSet())
+        assertEquals(listOf("504", "N1"), pts.getValue("201").map { it.line })   // day + night, joined by number
     }
 
     @Test
@@ -83,11 +90,11 @@ class PipelineContractTest {
     fun `brigade index lists bus lines with brigades per day-type`() {
         val index = parseBrigades(read("brigades.json"))
         assertEquals("2026-11-20", index.feedVersion)
-        val info = index.lines.single()   // the tram line is not listed
-        assertEquals("504", info.line)
+        assertEquals(listOf("165", "504", "N1"), index.lines.map { it.line }.sorted())   // the tram line is not listed
+        val info = index.lines.single { it.line == "504" }
         assertEquals("Os. Kabaty — Dw. Centralny", info.name)
         assertEquals(3, info.type)
-        assertEquals(listOf("1", "2"), info.brigades("PtS"))
+        assertEquals(listOf("1", "2", "201"), info.brigades("PtS"))
         assertEquals(listOf("1"), info.brigades("NdS"))
         assertEquals(emptyList<String>(), info.brigades("SbS"))
     }

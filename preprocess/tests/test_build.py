@@ -89,6 +89,26 @@ class BuildTest(unittest.TestCase):
     def test_wanted_lines_limits_the_build(self):
         self.assertEqual(["9"], list(build.build(build.Feed(FEED), {"9", "nope"})))
 
+    def test_multi_line_brigade_keeps_its_other_line_legs(self):
+        # 504/2's vehicle runs one 165 leg mid-day; both lines' files carry the whole day.
+        for out in (self.out, build.build(build.Feed(FEED), {"504"})):
+            chain = out["504"]["services"]["2026-11-20:PtS"]["2"]
+            self.assertEqual([("504", "TP-DWC"), ("165", "TX-MID"), ("504", "TP-KAB")],
+                             [(t["line"], t["var"]) for t in chain])
+        self.assertEqual(self.l504["services"]["2026-11-20:PtS"]["2"],
+                         self.out["165"]["services"]["2026-11-20:PtS"]["2"])
+
+    def test_brigade_100_plus_joins_its_day_and_night_blocks(self):
+        # Separate block_ids, but a 100+ brigade number is one vehicle per service day.
+        for line in ("504", "N1"):
+            chain = self.out[line]["services"]["2026-11-20:PtS"]["201"]
+            self.assertEqual([("504", "TP-DWC"), ("N1", "TP-NK")], [(t["line"], t["var"]) for t in chain])
+
+    def test_same_brigade_number_on_another_block_is_not_joined(self):
+        self.assertEqual({"504"}, {t["line"] for t in self.chain})
+        self.assertEqual([("165", "TP-A")], [(t["line"], t["var"]) for t in
+                                             self.out["165"]["services"]["2026-11-20:PtS"]["1"]])
+
     def test_zip_and_directory_feeds_build_the_same(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "warsaw.zip")
@@ -131,9 +151,10 @@ class BrigadeIndexTest(unittest.TestCase):
                 lines = index["lines"]
             with open(os.path.join(out, "manifest.json"), encoding="utf-8") as fh:
                 manifest = json.load(fh)["lines"]
-        self.assertEqual(["504"], list(lines))           # tram 9 is left out of the picker...
+        self.assertEqual(["165", "504", "N1"], list(lines))  # tram 9 is left out of the picker...
         self.assertIn("9", manifest)                     # ...but still built
-        self.assertEqual({"NdS": ["1"], "PtS": ["1", "2"]}, lines["504"]["brigades"])
+        self.assertEqual({"NdS": ["1"], "PtS": ["1", "2", "201"]}, lines["504"]["brigades"])
+        self.assertEqual({"PtS": ["1", "2"]}, lines["165"]["brigades"])
         self.assertEqual("NdS", index["days"]["2026-11-11"])  # Wednesday holiday runs Sunday service
         self.assertEqual("PtS", index["days"]["2026-11-20"])
         self.assertNotIn("2026-11-26", index["days"])         # removed by calendar exception

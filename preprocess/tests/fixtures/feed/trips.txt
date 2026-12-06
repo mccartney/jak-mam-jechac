@@ -1,9 +1,14 @@
-route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,exceptional,block_short_name,variant_code
-504,2026-11-20:PtS,504/1/night,Dw. Centralny,0,S_N,0,1,TP-NIGHT
-504,2026-11-20:PtS,504/1/out,Os. Kabaty,,,1,1,TD-OUT
-504,2026-11-20:PtS,504/1/south,Os. Kabaty,1,S_S,0,1,TP-KAB
-504,2026-11-20:PtS,504/1/in,Zajezdnia,,,1,1,TZ-IN
-504,2026-11-20:PtS,504/1/north,Dw. Centralny,0,S_N,0,1,TP-DWC
-504,2026-11-20:PtS,504/2/north,Dw. Centralny,0,S_N,0,2,TP-DWC
-504,2026-11-22:NdS,504/1/sun,Dw. Centralny,0,S_N,0,1,TP-DWC
-9,2026-11-23:PcS,9/1/a,Dw. Centralny,0,S_T,0,1,TP-T
+route_id,service_id,trip_id,trip_headsign,direction_id,shape_id,exceptional,block_short_name,variant_code,block_id
+504,2026-11-20:PtS,504/1/night,Dw. Centralny,0,S_N,0,1,TP-NIGHT,PT-1
+504,2026-11-20:PtS,504/1/out,Os. Kabaty,,,1,1,TD-OUT,PT-1
+504,2026-11-20:PtS,504/1/south,Os. Kabaty,1,S_S,0,1,TP-KAB,PT-1
+504,2026-11-20:PtS,504/1/in,Zajezdnia,,,1,1,TZ-IN,PT-1
+504,2026-11-20:PtS,504/1/north,Dw. Centralny,0,S_N,0,1,TP-DWC,PT-1
+504,2026-11-20:PtS,504/2/north,Dw. Centralny,0,S_N,0,2,TP-DWC,PT-2
+504,2026-11-22:NdS,504/1/sun,Dw. Centralny,0,S_N,0,1,TP-DWC,SUN-1
+9,2026-11-23:PcS,9/1/a,Dw. Centralny,0,S_T,0,1,TP-T,T9-1
+165,2026-11-20:PtS,165/2/mid,Metro Wilanowska,0,,0,2,TX-MID,PT-2
+504,2026-11-20:PtS,504/2/south,Os. Kabaty,1,,0,2,TP-KAB,PT-2
+165,2026-11-20:PtS,165/1/a,Dw. Centralny,0,,0,1,TP-A,PT-165-1
+504,2026-11-20:PtS,504/201/eve,Dw. Centralny,0,S_N,0,201,TP-DWC,PT-201
+N1,2026-11-20:PtS,N1/201/night,Os. Kabaty,1,,0,201,TP-NK,PT-N201

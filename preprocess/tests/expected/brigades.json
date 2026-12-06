@@ -8,6 +8,16 @@
     "2026-11-22": "NdS"
   },
   "lines": {
+    "165": {
+      "name": "Linia testowa",
+      "type": 3,
+      "brigades": {
+        "PtS": [
+          "1",
+          "2"
+        ]
+      }
+    },
     "504": {
       "name": "Os. Kabaty — Dw. Centralny",
       "type": 3,
@@ -17,7 +27,17 @@
         ],
         "PtS": [
           "1",
-          "2"
+          "2",
+          "201"
+        ]
+      }
+    },
+    "N1": {
+      "name": "Nocna testowa",
+      "type": 3,
+      "brigades": {
+        "PtS": [
+          "201"
         ]
       }
     }

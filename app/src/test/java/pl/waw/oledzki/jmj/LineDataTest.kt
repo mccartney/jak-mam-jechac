@@ -111,6 +111,46 @@ class LineDataTest {
         assertEquals(stops.getValue("C1").lat, c.getDouble(1))
     }
 
+    // --- brigadeDay ---
+
+    private fun leg(varCode: String, from: String, dep: String, to: String, arr: String) =
+        Trip(null, "", varCode, listOf(StopTime(from, dep, dep), StopTime(to, arr, arr)))
+
+    private val nightDay = mapOf(
+        "Pc" to listOf("2026-11-23"),
+        "Wt" to listOf("2026-11-24"),
+    )
+
+    private fun nights(nextFirst: Trip) = LineData("v", nightDay, emptyMap(), stops, mapOf(
+        "Pc" to mapOf("203" to listOf(leg("TD-X", "D", "22:00", "K1", "22:20"), leg("TP-N", "K1", "23:00", "C1", "28:30"))),
+        "Wt" to mapOf("203" to listOf(nextFirst, leg("TZ-Y", "MID", "05:10", "D", "05:20"), leg("TD-X", "D", "22:00", "K1", "22:20"))),
+    ))
+
+    @Test
+    fun `a night duty takes the next morning's legs back to the depot, which stay in that day too`() {
+        val d = nights(leg("TX-M", "C2", "04:45", "MID", "05:05"))   // C2 shares C1's name: same place
+        val night = d.brigadeDay(LocalDate.of(2026, 11, 23), "203")!!
+        assertEquals(listOf("TD-X", "TP-N", "TX-M", "TZ-Y"), night.map { it.varCode })
+        assertEquals("28:45" to "29:20", night[2].departure to night[3].arrival)
+        assertEquals(listOf("TX-M", "TZ-Y", "TD-X"), d.brigadeDay(LocalDate.of(2026, 11, 24), "203")!!.map { it.varCode })
+    }
+
+    @Test
+    fun `the next morning is not attached when it starts elsewhere, from the depot, or much later`() {
+        for (first in listOf(
+            leg("TX-M", "K1", "04:45", "MID", "05:05"),   // not where the night ended
+            leg("TD-M", "C1", "04:45", "MID", "05:05"),   // a fresh pull-out
+            leg("TX-M", "C1", "07:00", "MID", "07:20"),   // too long after
+        )) assertEquals(2, nights(first).brigadeDay(LocalDate.of(2026, 11, 23), "203")!!.size)
+    }
+
+    @Test
+    fun `brigadeDay is null without a timetable and empty when the brigade doesn't run`() {
+        val d = nights(leg("TX-M", "C1", "04:45", "MID", "05:05"))
+        assertNull(d.brigadeDay(LocalDate.of(2026, 11, 30), "203"))
+        assertEquals(emptyList<Trip>(), d.brigadeDay(LocalDate.of(2026, 11, 23), "999"))
+    }
+
     // --- Trip times ---
 
     @Test
@@ -125,6 +165,13 @@ class LineDataTest {
         val t = Trip(null, "", "", emptyList())
         assertNull(t.departure)
         assertNull(t.arrival)
+    }
+
+    @Test
+    fun `clockTime wraps after-midnight hours and counts the days`() {
+        assertEquals("23:59" to 0, clockTime("23:59"))
+        assertEquals("00:10" to 1, clockTime("24:10"))
+        assertEquals("04:44" to 1, clockTime("28:44"))
     }
 
     @Test

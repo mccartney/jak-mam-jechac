@@ -89,9 +89,10 @@ def build(feed, wanted_lines):
     # routes: keep only the lines we want, indexed by route_id (== short_name in this feed,
     # but group by short_name to be safe in case a line ever spans multiple route_ids).
     routes = {}        # route_id -> {line, name, type, color, textColor}
-    line_of_route = {} # route_id -> line (route_short_name)
+    line_of_route = {} # route_id -> line (route_short_name), for every route: legs on other lines are labelled too
     for r in feed.rows("routes"):
         line = r["route_short_name"]
+        line_of_route[r["route_id"]] = line
         if wanted_lines is not None and line not in wanted_lines:
             continue
         routes[r["route_id"]] = {
@@ -101,14 +102,29 @@ def build(feed, wanted_lines):
             "color": r["route_color"],
             "textColor": r["route_text_color"],
         }
-        line_of_route[r["route_id"]] = line
 
-    # trips for those routes. Collect what we need + the set of trip/shape ids to pull later.
-    trips = {}          # trip_id -> trip meta (+ line, service, brigade)
+    # A brigade is a vehicle's day, and it can run several lines: 331/742 does a few 331 legs,
+    # one 165 leg, then 331 again. The feed's block_id joins those, but not a day line handing over
+    # to a night one (227: 120 until 23:21 at Metro Trocka, then N12/N62 from there at 24:04) — yet
+    # that's the same bus and driver. Brigades numbered 100+ are unique per service day (every pair
+    # of same-numbered blocks hands over: same depot, same place, no overlap), so join those by
+    # number. Lower numbers (1, 2, … on every line) are only joined by block_id.
+    # So first find the duties our lines run in, then take every trip of those duties.
+    def block_of(t):
+        brigade = t["block_short_name"]
+        if brigade.isdigit() and int(brigade) >= 100:
+            return t["service_id"], brigade
+        return t.get("block_id") or (t["service_id"], t["route_id"], brigade)
+
+    want_blocks = {block_of(t) for t in feed.rows("trips") if t["route_id"] in routes}
+
+    # trips of those blocks. Collect what we need + the set of trip/shape ids to pull later.
+    trips = {}          # trip_id -> trip meta (+ line, service, brigade, block)
     want_shapes = set()
     services_seen = set()
     for t in feed.rows("trips"):
-        if t["route_id"] not in routes:
+        block = block_of(t)
+        if block not in want_blocks:
             continue
         tid = t["trip_id"]
         shape = t["shape_id"] or None
@@ -119,6 +135,7 @@ def build(feed, wanted_lines):
             "line": line_of_route[t["route_id"]],
             "service": t["service_id"],
             "brigade": t["block_short_name"],
+            "block": block,
             "shape": shape,
             "head": t["trip_headsign"],
             "dir": int(t["direction_id"]) if t["direction_id"] != "" else None,
@@ -195,34 +212,36 @@ def build(feed, wanted_lines):
     used_stops = {line: set() for line in out}
     used_services = {line: set() for line in out}
 
+    # Each block's chain goes to every wanted line it runs, whole (other lines' legs included).
+    lines_of_block = {}
     for trip in trips.values():
-        line = trip["line"]
-        bucket = out[line]["services"].setdefault(trip["service"], {})
-        used_services[line].add(trip["service"])
+        if trip["line"] in out:
+            lines_of_block.setdefault(trip["block"], set()).add(trip["line"])
+
+    for trip in trips.values():
         trip["stops"].sort()  # by stop_sequence
-        for _seq, sid, _a, _d, _r in trip["stops"]:
-            used_stops[line].add(sid)
-        if trip["shape"]:
-            used_shapes[line].add(trip["shape"])
-        first_time = trip["stops"][0][2] if trip["stops"] else "99:99:99"
         entry = {
+            "line": trip["line"],
             "var": trip["var"],
             "head": trip["head"],
             "dir": trip["dir"],
             "exc": trip["exc"],
             "shape": trip["shape"],
             "stops": [stop_entry(sid, a, d, r) for _seq, sid, a, d, r in trip["stops"]],
-            "_t": minutes(first_time) if trip["stops"] else 1 << 30,
         }
-        bucket.setdefault(trip["brigade"], []).append(entry)
+        t = minutes(trip["stops"][0][2]) if trip["stops"] else 1 << 30
+        for line in lines_of_block[trip["block"]]:
+            out[line]["services"].setdefault(trip["service"], {}).setdefault(trip["brigade"], []).append((t, entry))
+            used_services[line].add(trip["service"])
+            used_stops[line].update(sid for _seq, sid, _a, _d, _r in trip["stops"])
+            if trip["shape"]:
+                used_shapes[line].add(trip["shape"])
 
     # Order each brigade's trips by departure; drop the sort-only key; attach shared tables.
     for line, data in out.items():
         for brigades in data["services"].values():
-            for chain in brigades.values():
-                chain.sort(key=lambda e: e["_t"])
-                for e in chain:
-                    del e["_t"]
+            for brigade, chain in brigades.items():
+                brigades[brigade] = [e for _t, e in sorted(chain, key=lambda te: te[0])]
         data["calendar"] = {s: calendar.get(s, []) for s in sorted(used_services[line])}
         data["shapes"] = {
             sid: [[lon, lat] for _seq, lon, lat in sorted(raw_shapes.get(sid, []))]

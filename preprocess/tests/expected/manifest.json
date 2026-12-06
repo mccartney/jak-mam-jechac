@@ -1,15 +1,25 @@
 {
   "feedVersion": "2026-11-20",
   "lines": {
+    "165": {
+      "name": "Linia testowa",
+      "type": 3,
+      "bytes": 1037
+    },
     "504": {
       "name": "Os. Kabaty — Dw. Centralny",
       "type": 3,
-      "bytes": 1697
+      "bytes": 2346
     },
     "9": {
       "name": "Tramwaj testowy",
       "type": 0,
-      "bytes": 504
+      "bytes": 515
+    },
+    "N1": {
+      "name": "Nocna testowa",
+      "type": 3,
+      "bytes": 691
     }
   }
 }
