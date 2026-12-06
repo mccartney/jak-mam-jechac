@@ -46,10 +46,10 @@ jobs:
             gzip -n -c "$f" > "$f.gz" && mv "$f.gz" "$f"
           done
 
-      # app/ belongs to the release workflow; keep --delete off it.
+      # app/ belongs to the release workflow and shifts/ to publish-shifts; keep --delete off them.
       - name: Publish to S3
         run: |
-          aws s3 sync out/ "s3://$BUCKET/" --delete --exclude "app/*" \
+          aws s3 sync out/ "s3://$BUCKET/" --delete --exclude "app/*" --exclude "shifts/*" \
             --content-type application/json \
             --content-encoding gzip \
             --cache-control "public, max-age=3600"
