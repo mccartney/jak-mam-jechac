@@ -1,0 +1,128 @@
+{
+  "line": "165",
+  "name": "Linia testowa",
+  "type": 3,
+  "color": "880077",
+  "textColor": "FFFFFF",
+  "calendar": {
+    "2026-11-20:PtS": [
+      "2026-11-13",
+      "2026-11-20",
+      "2026-11-27"
+    ]
+  },
+  "shapes": {
+    "S_N": [
+      [
+        21.06825,
+        52.12923
+      ],
+      [
+        21.0244,
+        52.1806
+      ],
+      [
+        21.00372,
+        52.22944
+      ]
+    ]
+  },
+  "stops": {
+    "C1": {
+      "n": "Dw. Centralny",
+      "lat": 52.22822,
+      "lon": 21.00338
+    },
+    "K1": {
+      "n": "Os. Kabaty",
+      "lat": 52.12923,
+      "lon": 21.06825
+    },
+    "MID": {
+      "n": "Metro Wilanowska",
+      "lat": 52.1806,
+      "lon": 21.0244
+    }
+  },
+  "services": {
+    "2026-11-20:PtS": {
+      "2": [
+        {
+          "line": "504",
+          "var": "TP-DWC",
+          "head": "Dw. Centralny",
+          "dir": 0,
+          "exc": 0,
+          "shape": "S_N",
+          "stops": [
+            {
+              "s": "K1",
+              "t": "07:00"
+            },
+            {
+              "s": "C1",
+              "t": "07:30"
+            }
+          ]
+        },
+        {
+          "line": "165",
+          "var": "TX-MID",
+          "head": "Metro Wilanowska",
+          "dir": 0,
+          "exc": 0,
+          "shape": null,
+          "stops": [
+            {
+              "s": "C1",
+              "t": "07:40"
+            },
+            {
+              "s": "MID",
+              "t": "07:55"
+            }
+          ]
+        },
+        {
+          "line": "504",
+          "var": "TP-KAB",
+          "head": "Os. Kabaty",
+          "dir": 1,
+          "exc": 0,
+          "shape": null,
+          "stops": [
+            {
+              "s": "MID",
+              "t": "08:00"
+            },
+            {
+              "s": "K1",
+              "t": "08:15"
+            }
+          ]
+        }
+      ],
+      "1": [
+        {
+          "line": "165",
+          "var": "TP-A",
+          "head": "Dw. Centralny",
+          "dir": 0,
+          "exc": 0,
+          "shape": null,
+          "stops": [
+            {
+              "s": "MID",
+              "t": "09:00"
+            },
+            {
+              "s": "C1",
+              "t": "09:20"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "feedVersion": "2026-11-20"
+}

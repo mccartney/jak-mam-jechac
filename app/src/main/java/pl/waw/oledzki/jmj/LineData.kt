@@ -33,7 +33,31 @@ data class LineData(
         val iso = date.toString()
         return calendar.entries.firstOrNull { iso in it.value }?.key
     }
+
+    /**
+     * The brigade's duty on [date]: null when the feed has no timetable then, empty when the
+     * brigade doesn't run. A night duty may end away from the depot and finish in the next
+     * service day: 203 ends N21/N71 at Falenica at 04:31, then drives 521 from Falenica at 04:44
+     * back to the depot. Those legs, up to the pull-in, are appended here (as 28:44 etc.), and
+     * also stay at the start of the next day's duty for a driver who takes over only them.
+     */
+    fun brigadeDay(date: LocalDate, brigade: String): List<Trip>? {
+        val today = services[resolveServiceId(date) ?: return null]?.get(brigade).orEmpty()
+        val next = resolveServiceId(date.plusDays(1))?.let { services[it]?.get(brigade) }.orEmpty()
+        val last = today.lastOrNull() ?: return today
+        val first = next.firstOrNull() ?: return today
+        val end = last.arrival?.let(::hhmmToMinutes) ?: return today
+        val start = first.departure?.let(::hhmmToMinutes)?.plus(DAY_MINUTES) ?: return today
+        val pullIn = next.indexOfFirst { it.varCode.startsWith("TZ") }
+        val continues = !first.varCode.startsWith("TD") && pullIn >= 0 && start - end in 0..MAX_HANDOVER_MIN &&
+            stops[last.stopIds.last()]?.name == stops[first.stopIds.first()]?.name
+        return if (continues) today + next.take(pullIn + 1).map { it.shifted(DAY_MINUTES) } else today
+    }
 }
+
+private const val DAY_MINUTES = 24 * 60
+// A next-morning leg counts as the night duty's tail only if it starts this soon after (the feed's are 13–40 min).
+private const val MAX_HANDOVER_MIN = 120
 
 data class Stop(val name: String, val lat: Double, val lon: Double)
 
@@ -66,23 +90,43 @@ fun hhmmToMinutes(hhmm: String): Int {
     return h.toInt() * 60 + m.toInt()
 }
 
+private fun minutesToHhmm(min: Int): String = "%02d:%02d".format(min / 60, min % 60)
+
+/**
+ * "28:44" → ("04:44", 1): the wall-clock time and how many days past the service day it falls.
+ * GTFS counts on past midnight; a driver reads a clock, so we show 04:44 with a "+1".
+ */
+internal fun clockTime(hhmm: String): Pair<String, Int> {
+    val min = hhmmToMinutes(hhmm)
+    return minutesToHhmm(min % DAY_MINUTES) to min / DAY_MINUTES
+}
+
 /**
  * One scheduled stop along a trip. A bus's arrival==departure, so both may be equal.
  * [onRequest] marks a request stop (na żądanie) on this particular trip.
  */
 data class StopTime(val stopId: String, val arr: String?, val dep: String?, val onRequest: Boolean = false)
 
-/** One trip in a brigade's day. */
+/**
+ * One trip in a brigade's day. [line] is the line it runs: a brigade's vehicle can switch lines
+ * mid-day (331/742 does one 165 leg), so it needn't be the line the brigade was picked on.
+ */
 data class Trip(
     val shape: String?,
     val head: String,
     val varCode: String,
     val stops: List<StopTime>,
+    val line: String? = null,
 ) {
     val stopIds: List<String> get() = stops.map { it.stopId }
     /** "HH:MM" leaving the first stop / reaching the last, or null if unscheduled. */
     val departure: String? get() = stops.firstOrNull()?.let { it.dep ?: it.arr }
     val arrival: String? get() = stops.lastOrNull()?.let { it.arr ?: it.dep }
+
+    /** The same trip with every time moved [min] later, e.g. a next-day leg on today's clock. */
+    fun shifted(min: Int): Trip = copy(stops = stops.map { st ->
+        st.copy(arr = st.arr?.let { minutesToHhmm(hhmmToMinutes(it) + min) }, dep = st.dep?.let { minutesToHhmm(hhmmToMinutes(it) + min) })
+    })
 }
 
 // The schedule data rarely changes (schedules turn over ~every 10 days), so reuse the
@@ -250,6 +294,7 @@ private fun parseTrip(t: JSONObject): Trip {
         head = t.optString("head"),
         varCode = t.optString("var"),
         stops = List(s.length()) { parseStopTime(s.getJSONObject(it)) },
+        line = t.optString("line").ifEmpty { null },   // absent from files built before it was added
     )
 }
 

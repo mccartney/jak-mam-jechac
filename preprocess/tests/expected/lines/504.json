@@ -72,6 +72,7 @@
     "2026-11-20:PtS": {
       "1": [
         {
+          "line": "504",
           "var": "TD-OUT",
           "head": "Os. Kabaty",
           "dir": null,
@@ -89,6 +90,7 @@
           ]
         },
         {
+          "line": "504",
           "var": "TP-DWC",
           "head": "Dw. Centralny",
           "dir": 0,
@@ -116,6 +118,7 @@
           ]
         },
         {
+          "line": "504",
           "var": "TP-KAB",
           "head": "Os. Kabaty",
           "dir": 1,
@@ -138,6 +141,7 @@
           ]
         },
         {
+          "line": "504",
           "var": "TP-NIGHT",
           "head": "Dw. Centralny",
           "dir": 0,
@@ -155,6 +159,7 @@
           ]
         },
         {
+          "line": "504",
           "var": "TZ-IN",
           "head": "Zajezdnia",
           "dir": null,
@@ -174,6 +179,7 @@
       ],
       "2": [
         {
+          "line": "504",
           "var": "TP-DWC",
           "head": "Dw. Centralny",
           "dir": 0,
@@ -189,12 +195,87 @@
               "t": "07:30"
             }
           ]
+        },
+        {
+          "line": "165",
+          "var": "TX-MID",
+          "head": "Metro Wilanowska",
+          "dir": 0,
+          "exc": 0,
+          "shape": null,
+          "stops": [
+            {
+              "s": "C1",
+              "t": "07:40"
+            },
+            {
+              "s": "MID",
+              "t": "07:55"
+            }
+          ]
+        },
+        {
+          "line": "504",
+          "var": "TP-KAB",
+          "head": "Os. Kabaty",
+          "dir": 1,
+          "exc": 0,
+          "shape": null,
+          "stops": [
+            {
+              "s": "MID",
+              "t": "08:00"
+            },
+            {
+              "s": "K1",
+              "t": "08:15"
+            }
+          ]
+        }
+      ],
+      "201": [
+        {
+          "line": "504",
+          "var": "TP-DWC",
+          "head": "Dw. Centralny",
+          "dir": 0,
+          "exc": 0,
+          "shape": "S_N",
+          "stops": [
+            {
+              "s": "K1",
+              "t": "22:00"
+            },
+            {
+              "s": "C1",
+              "t": "22:30"
+            }
+          ]
+        },
+        {
+          "line": "N1",
+          "var": "TP-NK",
+          "head": "Os. Kabaty",
+          "dir": 1,
+          "exc": 0,
+          "shape": null,
+          "stops": [
+            {
+              "s": "C1",
+              "t": "23:10"
+            },
+            {
+              "s": "K1",
+              "t": "23:50"
+            }
+          ]
         }
       ]
     },
     "2026-11-22:NdS": {
       "1": [
         {
+          "line": "504",
           "var": "TP-DWC",
           "head": "Dw. Centralny",
           "dir": 0,

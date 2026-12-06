@@ -34,8 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -66,7 +72,7 @@ fun SegmentSelectScreen(
         try {
             val d = fetchLine(context, selection.line)
             // null: the feed has no timetable on that date; empty: the brigade doesn't run then.
-            chain = d.resolveServiceId(selection.date)?.let { d.services[it]?.get(selection.brigade).orEmpty() }
+            chain = d.brigadeDay(selection.date, selection.brigade)
             data = d
         } catch (e: Exception) {
             failed = true
@@ -120,6 +126,7 @@ private fun SegmentList(
             itemsIndexed(trips) { i, trip ->
                 SegmentRow(
                     trip = trip,
+                    otherLine = trip.line?.takeIf { it != selection.line },
                     origin = stopName(trip.stops.firstOrNull()?.stopId),
                     destination = stopName(trip.stops.lastOrNull()?.stopId),
                     isNow = i == now,
@@ -133,6 +140,7 @@ private fun SegmentList(
 @Composable
 private fun SegmentRow(
     trip: Trip,
+    otherLine: String?,
     origin: String,
     destination: String,
     isNow: Boolean,
@@ -143,6 +151,8 @@ private fun SegmentRow(
     val tag = when {
         trip.varCode.startsWith("TD") -> stringResource(R.string.segment_pullout)
         trip.varCode.startsWith("TZ") -> stringResource(R.string.segment_pullin)
+        // A leg of a multi-line brigade run as another line: the driver sets that number on the sign.
+        otherLine != null -> stringResource(R.string.segment_other_line, otherLine)
         else -> null
     }
     Card(
@@ -160,7 +170,7 @@ private fun SegmentRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${trip.departure ?: "--:--"} – ${trip.arrival ?: "--:--"}",
+                    buildAnnotatedString { appendTime(trip.departure); append(" – "); appendTime(trip.arrival) },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
@@ -191,6 +201,13 @@ private fun SegmentRow(
             }
         }
     }
+}
+
+/** A leg time as a clock reads it, after midnight with a small raised "+1" (flight-timetable style). */
+private fun AnnotatedString.Builder.appendTime(hhmm: String?) {
+    val (clock, days) = hhmm?.let(::clockTime) ?: ("--:--" to 0)
+    append(clock)
+    if (days > 0) withStyle(SpanStyle(fontSize = 0.6.em, baselineShift = BaselineShift.Superscript)) { append("+$days") }
 }
 
 @Composable
