@@ -65,9 +65,11 @@ class MainActivity : ComponentActivity() {
                     // A duty confirmed within the last 12h (a shift's worth) is still the duty on a fresh start.
                     val context = LocalContext.current
                     var selection by rememberSaveable { mutableStateOf(loadSelection(context)) }
-                    // The active run and the chain size, shown on the Kurs tab as "N/M".
-                    // activeLeg auto-advances from the map at each terminus.
+                    // The active run (its index in the whole day) and the runs of the duty or of the
+                    // picked shift, shown on the Kurs tab as "N/M". activeLeg auto-advances from the
+                    // map at each terminus, within those runs.
                     var activeLeg by rememberSaveable { mutableStateOf<Int?>(null) }
+                    var legFirst by rememberSaveable { mutableIntStateOf(0) }
                     var legCount by rememberSaveable { mutableStateOf<Int?>(null) }
                     // While the duty is being re-picked ("zmień", another date), the tabs show their names
                     // again. Back (undo) or leaving the duty tab brings the old duty and run back unchanged.
@@ -88,11 +90,11 @@ class MainActivity : ComponentActivity() {
                             val count = legCount
                             PrimaryTabRow(selectedTabIndex = dest.ordinal) {
                                 Dest.entries.forEach { d ->
-                                    // Once picked, a tab shows its value ("504/010", "3/7") instead of its
+                                    // Once picked, a tab shows its value ("504/010A", "3/7") instead of its
                                     // name; the icon says which is which, and the bare value fits narrow phones.
                                     val label = when {
-                                        d == Dest.SLUZBA && sel != null -> "${sel.line}/${sel.brigade}"
-                                        d == Dest.KURS && leg != null && count != null -> "${leg + 1}/$count"
+                                        d == Dest.SLUZBA && sel != null -> sel.label
+                                        d == Dest.KURS && leg != null && count != null -> "${leg - legFirst + 1}/$count"
                                         else -> stringResource(d.labelRes)
                                     }
                                     // Icon inline with the label keeps the row 48dp tall (a stacked Tab is 72dp).
@@ -113,12 +115,12 @@ class MainActivity : ComponentActivity() {
                                         selection = it; changing = false; dest = Dest.KURS
                                     }
                                     Dest.KURS -> if (sel != null)
-                                        SegmentSelectScreen(sel) { index, total ->
-                                            activeLeg = index; legCount = total; dest = Dest.MAPA
+                                        SegmentSelectScreen(sel) { index, legs ->
+                                            activeLeg = index; legFirst = legs.first; legCount = legs.count(); dest = Dest.MAPA
                                         }
                                     else Hint(R.string.hint_pick_sluzba)
                                     Dest.MAPA -> if (sel != null && leg != null)
-                                        MapScreen(sel, leg, onLegChange = { activeLeg = it })
+                                        MapScreen(sel, leg, lastLeg = count?.let { legFirst + it - 1 } ?: Int.MAX_VALUE, onLegChange = { activeLeg = it })
                                     else Hint(R.string.hint_pick_kurs)
                                 }
                             }

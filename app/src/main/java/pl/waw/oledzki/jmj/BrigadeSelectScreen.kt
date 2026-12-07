@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,7 +70,8 @@ import java.time.ZoneOffset
  * Lets the driver pick date → line → brigade before the map opens. The date is the source
  * of truth (the feed's calendar gives its day-type, holidays included). Line and brigade
  * are chosen from the brigades.json index — a searchable line list, then tappable brigade chips — so there
- * is no error-prone free-text entry.
+ * is no error-prone free-text entry. A brigade split into drivers' shifts (A/B/C) then offers
+ * those as chips too, the whole duty ("Całość") being the default.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,15 +87,16 @@ fun BrigadeSelectScreen(
     var date by rememberSaveable { mutableStateOf(current?.date ?: LocalDate.now()) }
     var line by rememberSaveable { mutableStateOf(current?.line.orEmpty()) }
     var brigade by rememberSaveable { mutableStateOf(current?.brigade.orEmpty()) }
+    var shift by rememberSaveable { mutableStateOf(current?.shift) }
     // Any edit away from the confirmed duty ("zmień", another date) is a re-pick until it's
     // confirmed, undone, or the tab is left; the tabs show their names meanwhile.
-    val draft = BrigadeSelection(line, brigade, date)
+    val draft = BrigadeSelection(line, brigade, date, shift)
     LaunchedEffect(draft, current) { onChanging(current != null && draft != current) }
     var query by rememberSaveable { mutableStateOf("") }
-    // "zmień" stashes the line/brigade it cleared, so Back can undo it until another line is picked.
-    var previous by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    // "zmień" stashes the line/brigade/shift it cleared, so Back can undo it until another line is picked.
+    var previous by rememberSaveable { mutableStateOf<Triple<String, String, String?>?>(null) }
     BackHandler(enabled = previous != null) {
-        previous?.let { (l, b) -> line = l; brigade = b }
+        previous?.let { (l, b, s) -> line = l; brigade = b; shift = s }
         previous = null; query = ""
     }
     var showPicker by remember { mutableStateOf(false) }
@@ -127,6 +130,19 @@ fun BrigadeSelectScreen(
     }
 
     val day = index?.dayType(date) ?: ServiceDay.of(date).code
+
+    // The date's drivers' shifts, re-checked on every visit: tomorrow's appear in the afternoon.
+    var shiftDay by remember { mutableStateOf<ShiftDay?>(null) }
+    LaunchedEffect(date, day) { shiftDay = null; shiftDay = fetchShifts(context, date, day) }
+    val listed = shiftDay?.of(line, brigade).orEmpty()
+    // The listed shifts laid onto the brigade's day, offered only once they line up with the
+    // timetable: null while checking, empty when they don't. Loads the line the run picker needs next anyway.
+    val spans by produceState<List<ShiftSpan>?>(null, listed, line, brigade, date) {
+        value = null
+        value = if (listed.size < 2) emptyList()
+        else runCatching { fetchLine(context, line).brigadeDay(date, brigade)?.let { splitShifts(it, listed) } }.getOrNull().orEmpty()
+    }
+
     val loaded = index?.lines
     val selected = loaded?.firstOrNull { it.line == line }
     // Each shown line with where the query hit it (null when there's no query).
@@ -177,12 +193,16 @@ fun BrigadeSelectScreen(
                             )
                         }
                         items(filtered, key = { it.first.line }) { (info, hit) ->
-                            LineRow(info, hit) { line = info.line; brigade = ""; previous = null }
+                            LineRow(info, hit) { line = info.line; brigade = ""; shift = null; previous = null }
                         }
                     }
                     else -> {
-                        fun confirm() {
-                            val selection = BrigadeSelection(line, brigade, date)
+                        // A shift the (re)checked day no longer has falls back to the whole duty; one not
+                        // checked yet (or offline, with no shifts at hand) is kept for the run picker to check.
+                        val offered = spans?.map { it.letter }.orEmpty()
+                        val chosen = if (shiftDay == null || spans == null) shift else shift.takeIf { it in offered }
+                        fun confirm(shift: String?) {
+                            val selection = BrigadeSelection(line, brigade, date, shift)
                             saveSelection(context, selection)   // remembered for the next 12h
                             onConfirm(selection)
                         }
@@ -190,11 +210,22 @@ fun BrigadeSelectScreen(
                             info = selected,
                             day = day,
                             brigade = brigade,
-                            // Tapping a brigade completes the duty, so it moves straight on to the run picker;
-                            // "Dalej" stays for confirming a changed date (or the same duty again, keeping the run).
-                            onBrigade = { brigade = it; confirm() },
-                            onChangeLine = { previous = line to brigade; line = ""; brigade = "" },
-                            onConfirm = ::confirm,
+                            // Tapping a brigade completes the duty, so it moves straight on to the run picker,
+                            // unless it's split into shifts: then a shift chip does. "Dalej" stays for confirming
+                            // a changed date (or the same duty again, keeping the run).
+                            onBrigade = { b ->
+                                brigade = b; shift = null
+                                if (shiftDay?.of(line, b).orEmpty().size < 2) confirm(null)
+                            },
+                            onChangeLine = { previous = Triple(line, brigade, shift); line = ""; brigade = ""; shift = null },
+                            onConfirm = { confirm(chosen) },
+                            shiftRow = if (listed.size < 2) null else {
+                                {
+                                    ShiftRow(offered, chosen, spans == null, shiftDay?.likely == true) {
+                                        shift = it; confirm(it)
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -300,6 +331,7 @@ private fun LazyListScope.brigadeItems(
     onBrigade: (String) -> Unit,
     onChangeLine: () -> Unit,
     onConfirm: () -> Unit,
+    shiftRow: (@Composable () -> Unit)?,
 ) {
     val brigades = info.brigades(day).sortedWith(brigadeOrder)
     item("chosen") {
@@ -344,12 +376,51 @@ private fun LazyListScope.brigadeItems(
             }
         }
     }
+    if (shiftRow != null && brigade in brigades) item("shifts") { shiftRow() }
     item("confirm") {
         Button(
             onClick = onConfirm,
             enabled = brigade in brigades,
             modifier = Modifier.fillMaxWidth().height(80.dp),
         ) { Text(stringResource(R.string.select_confirm), style = MaterialTheme.typography.headlineMedium) }
+    }
+}
+
+/**
+ * The brigade's drivers' shifts as chips, "Całość" (the whole duty, [chosen] null) first; tapping
+ * one confirms. While the shifts are being checked against the timetable, a spinner; if they
+ * don't line up, a note instead. [likely]: taken from the last same-day-type date, so marked.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShiftRow(offered: List<String>, chosen: String?, checking: Boolean, likely: Boolean, onShift: (String?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.select_shift), style = MaterialTheme.typography.titleMedium)
+        when {
+            checking -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            offered.isEmpty() -> Text(stringResource(R.string.shift_unmatched), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    (listOf(null) + offered).forEach { s ->
+                        FilterChip(
+                            selected = s == chosen,
+                            onClick = { onShift(s) },
+                            label = { Text(s ?: stringResource(R.string.shift_whole), style = MaterialTheme.typography.titleMedium) },
+                            modifier = Modifier.height(48.dp),
+                        )
+                    }
+                }
+                if (likely) Text(
+                    stringResource(R.string.shift_likely),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -440,6 +511,7 @@ private const val SELECTION_PREFS = "sluzba"
 private const val KEY_DATE = "date"
 private const val KEY_LINE = "line"
 private const val KEY_BRIGADE = "brigade"
+private const val KEY_SHIFT = "shift"   // absent for the whole duty (and in selections saved before shifts)
 private const val KEY_SAVED_AT = "savedAt"
 private const val REMEMBER_MS = 12L * 60 * 60 * 1000   // 12h: roughly one shift
 
@@ -448,6 +520,7 @@ private fun saveSelection(context: Context, selection: BrigadeSelection) {
         .putString(KEY_DATE, selection.date.toString())
         .putString(KEY_LINE, selection.line)
         .putString(KEY_BRIGADE, selection.brigade)
+        .putString(KEY_SHIFT, selection.shift)   // null removes it
         .putLong(KEY_SAVED_AT, System.currentTimeMillis())
         .apply()
 }
@@ -462,6 +535,7 @@ internal fun loadSelection(context: Context): BrigadeSelection? {
         line = prefs.getString(KEY_LINE, "").orEmpty(),
         brigade = prefs.getString(KEY_BRIGADE, "").orEmpty(),
         date = LocalDate.parse(date),
+        shift = prefs.getString(KEY_SHIFT, null),
     )
 }
 

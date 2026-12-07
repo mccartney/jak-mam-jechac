@@ -29,11 +29,16 @@ enum class ServiceDay(val code: String) {
 }
 
 /**
- * What the driver picks before navigating: a line's brigade on a given date. Serializable so
- * it survives activity recreation in saved state.
+ * What the driver picks before navigating: a line's brigade on a given date, and optionally one
+ * driver's [shift] of it ("A", "B", "C"; null for the whole duty). Serializable so it survives
+ * activity recreation in saved state.
  */
 data class BrigadeSelection(
     val line: String,
     val brigade: String,
     val date: LocalDate,
-) : Serializable
+    val shift: String? = null,
+) : Serializable {
+    /** "504/8", or "504/8A" for one shift: how the tab and the run picker name the duty. */
+    val label: String get() = "$line/$brigade${shift.orEmpty()}"
+}

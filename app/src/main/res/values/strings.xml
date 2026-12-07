@@ -5,6 +5,10 @@
     <string name="select_brigade">Brygada</string>
     <string name="select_day">Dzień</string>
     <string name="select_confirm">Dalej</string>
+    <string name="select_shift">Zmiana</string>
+    <string name="shift_whole">Całość</string>
+    <string name="shift_likely">Przewidywane: zmiany na ten dzień nie są jeszcze opublikowane</string>
+    <string name="shift_unmatched">Nie udało się podzielić tej brygady na zmiany</string>
     <string name="lines_error">Nie udało się wczytać linii</string>
     <string name="no_brigades">Brak brygad tego dnia</string>
     <string name="change_line">zmień</string>
@@ -18,6 +22,9 @@
     <string name="segment_pullout">wyjazd z zajezdni</string>
     <string name="segment_pullin">zjazd do zajezdni</string>
     <string name="segment_other_line">linia %1$s</string>
+    <string name="segment_shift">zmiana %1$s</string>
+    <string name="segment_shift_likely">zmiana %1$s (przewidywana)</string>
+    <string name="segment_shift_unmatched">Nie udało się wyznaczyć zmiany %1$s, pokazuję całą służbę</string>
     <string name="tab_sluzba">Służba</string>
     <string name="tab_kurs">Kurs</string>
     <string name="tab_mapa">Mapa</string>

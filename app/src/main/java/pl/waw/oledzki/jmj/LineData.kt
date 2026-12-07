@@ -220,7 +220,7 @@ private fun File.writeAtomically(bytes: ByteArray) {
  * re-stamped as fresh, instead of a multi-MB re-download (e.g. the lines re-checked after a
  * pull-to-refresh of the index, within the same day's build).
  */
-private fun File.refreshFrom(url: String) {
+internal fun File.refreshFrom(url: String) {
     val etagFile = resolveSibling("$name.etag")
     // A pinned (read-only) side-load isn't what the ETag describes, so never revalidate it.
     val etag = etagFile.takeIf { canWrite() && it.exists() }?.readText()
