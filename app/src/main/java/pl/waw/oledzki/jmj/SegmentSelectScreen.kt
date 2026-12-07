@@ -53,26 +53,38 @@ import java.time.temporal.ChronoUnit
 /**
  * Second step: the chosen brigade runs several legs across the day (depot pull-out,
  * revenue runs, pull-in). The driver taps the leg they're on; if the date is today,
- * the leg in progress (or next up) is highlighted as a hint from the current time.
+ * the leg in progress (or next up) is highlighted as a hint from the current time. With one
+ * driver's shift picked, only its legs are listed, cut at the stops where it takes over and hands
+ * over. [onConfirm] gets the leg's index in the whole day, and the legs of the shift.
  */
 @Composable
 fun SegmentSelectScreen(
     selection: BrigadeSelection,
     modifier: Modifier = Modifier,
-    onConfirm: (index: Int, count: Int) -> Unit,
+    onConfirm: (index: Int, legs: IntRange) -> Unit,
 ) {
     val context = LocalContext.current
     var data by remember { mutableStateOf<LineData?>(null) }
     var chain by remember { mutableStateOf<List<Trip>?>(null) }
+    var span by remember { mutableStateOf<ShiftSpan?>(null) }
+    var likely by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
 
     LaunchedEffect(selection) {
-        loading = true; failed = false
+        loading = true; failed = false; span = null
         try {
             val d = fetchLine(context, selection.line)
             // null: the feed has no timetable on that date; empty: the brigade doesn't run then.
-            chain = d.brigadeDay(selection.date, selection.brigade)
+            val day = d.brigadeDay(selection.date, selection.brigade)
+            // The shifts the duty tab just fetched: cached only, so this never waits on the network.
+            val dayType = d.resolveServiceId(selection.date)?.substringAfterLast(':')
+            val shifts = if (selection.shift == null || day == null || dayType == null) null
+                else fetchShifts(context, selection.date, dayType, online = false)
+            likely = shifts?.likely == true
+            span = shifts?.let { splitShifts(day!!, it.of(selection.line, selection.brigade)) }
+                ?.firstOrNull { it.letter == selection.shift }
+            chain = day
             data = d
         } catch (e: Exception) {
             failed = true
@@ -87,7 +99,11 @@ fun SegmentSelectScreen(
         failed -> Centered(modifier) { Text(stringResource(R.string.segment_error)) }
         d != null && trips == null -> Centered(modifier) { Text(stringResource(R.string.segment_no_date)) }
         d == null || trips.isNullOrEmpty() -> Centered(modifier) { Text(stringResource(R.string.segment_empty)) }
-        else -> SegmentList(selection, d, trips, modifier) { onConfirm(it, trips.size) }
+        else -> {
+            // A shift that can't be laid onto the day (no shifts at hand, or not this timetable) shows the whole duty.
+            val legs = span?.legs ?: trips.indices
+            SegmentList(selection, d, span?.trips(trips) ?: trips, span, likely, modifier) { onConfirm(legs.first + it, legs) }
+        }
     }
 }
 
@@ -96,6 +112,8 @@ private fun SegmentList(
     selection: BrigadeSelection,
     data: LineData,
     trips: List<Trip>,
+    span: ShiftSpan?,
+    likely: Boolean,
     modifier: Modifier,
     onConfirm: (Int) -> Unit,
 ) {
@@ -114,10 +132,20 @@ private fun SegmentList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(stringResource(R.string.select_segment), style = MaterialTheme.typography.titleLarge)
+        val shift = when {
+            span == null -> null
+            likely -> stringResource(R.string.segment_shift_likely, span.letter)
+            else -> stringResource(R.string.segment_shift, span.letter)
+        }
         Text(
-            "${selection.line} / ${selection.brigade} · ${selection.date}",
+            listOfNotNull("${selection.line} / ${selection.brigade}", shift, selection.date.toString()).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (selection.shift != null && span == null) Text(
+            stringResource(R.string.segment_shift_unmatched, selection.shift),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
         )
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),

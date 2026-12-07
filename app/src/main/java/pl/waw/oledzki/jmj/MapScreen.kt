@@ -269,6 +269,7 @@ private class RoutePlan(val legs: List<Leg>, val dayPath: DayPath?, val feedVers
 fun MapScreen(
     selection: BrigadeSelection,
     activeLeg: Int,
+    lastLeg: Int,   // the picked shift's last run: the map doesn't advance (or preview) past it
     onLegChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -408,7 +409,7 @@ fun MapScreen(
                 }
                 // Manual override at the terminus: jump to the next run if the auto-advance hasn't
                 // (or shouldn't) fire. Only near the terminus, and gone once tapped — no double-tap.
-                if (nearTerminus && activeLeg + 1 < (plan?.legs?.size ?: 0)) {
+                if (nearTerminus && activeLeg + 1 < (plan?.legs?.size ?: 0) && activeLeg < lastLeg) {
                     Button(onClick = { nearTerminus = false; onLegChange(activeLeg + 1) }) {
                         Text(stringResource(R.string.map_next_trip))
                     }
@@ -442,7 +443,7 @@ fun MapScreen(
     // Re-keyed on activeLeg so each leg gets a fresh framing + advancer.
     // Also re-keyed on locationOn: updates requested while location was off never resume by
     // themselves once it's switched back on.
-    DisposableEffect(ready, plan, activeLeg, locationGranted, locationOn) {
+    DisposableEffect(ready, plan, activeLeg, lastLeg, locationGranted, locationOn) {
         // The "next run" button belongs to the leg it was shown for. After an auto-advance it
         // would otherwise linger until the next fix, and a tap then would skip a whole run.
         nearTerminus = false
@@ -478,14 +479,18 @@ fun MapScreen(
                         location.latitude, location.longitude,
                         if (location.hasBearing()) location.bearing.toDouble() else null,
                     )
-                    if (st.previewTrip != lastPreview) {
-                        updatePreview(style, p, st.previewTrip); lastPreview = st.previewTrip
+                    // The shift ends with its last run: the next driver's runs are neither previewed
+                    // nor advanced to, the cursor just holds this one.
+                    val preview = st.previewTrip?.takeIf { it <= lastLeg }
+                    if (preview != lastPreview) {
+                        updatePreview(style, p, preview); lastPreview = preview
                     }
-                    if (st.activeTrip != activeLeg) {
+                    if (st.activeTrip != activeLeg && st.activeTrip <= lastLeg) {
                         onLegChange(st.activeTrip)   // parent re-passes; the cursor re-seeds on the new leg
                         return
                     }
-                    legArc = st.tripArc
+                    // Past the shift's last run the cursor's arc is into the next driver's run, not this one.
+                    legArc = st.tripArc.takeIf { st.activeTrip == activeLeg }
                 }
                 // Manual "next run" button shows once we're within reach of this leg's final
                 // stop — straight from the active leg's geometry, so it appears reliably at the
