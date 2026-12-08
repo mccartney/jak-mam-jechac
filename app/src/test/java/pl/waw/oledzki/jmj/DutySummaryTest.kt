@@ -283,6 +283,6 @@ class DutySummaryTest {
 
     @Test
     fun `durations read as hours and minutes`() {
-        assertEquals(listOf("45 min", "2 h", "17 h 24 min"), listOf(45, 120, 1044).map(::duration))
+        assertEquals(listOf("45m", "2h", "17h24m"), listOf(45, 120, 1044).map(::duration))
     }
 }

@@ -8,11 +8,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.materialIcon
+import androidx.compose.material.icons.materialPath
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Card
@@ -31,8 +37,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 
 val Trip.isPullOut: Boolean get() = varCode.startsWith("TD")
 val Trip.isPullIn: Boolean get() = varCode.startsWith("TZ")
@@ -166,11 +176,11 @@ internal fun sections(peak: List<Trip>, ownLine: String, name: (String) -> Strin
     return Sections(wjazd, rest.dropLast(zjazd.orEmpty().size), zjazd)
 }
 
-/** "17 h 24 min", "45 min", "2 h". */
+/** "17h24m", "45m", "2h". */
 internal fun duration(min: Int): String = when {
-    min < 60 -> "$min min"
-    min % 60 == 0 -> "${min / 60} h"
-    else -> "${min / 60} h ${min % 60} min"
+    min < 60 -> "${min}m"
+    min % 60 == 0 -> "${min / 60}h"
+    else -> "${min / 60}h${min % 60}m"
 }
 
 /** A clock time for running text: "01:24 (+1)" after midnight. */
@@ -300,12 +310,40 @@ fun DutySummaryCard(
                 when (line) {
                     is Line.Title -> Text(line.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     is Line.Heading -> Text(line.text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    is Line.Item -> Text("• ${line.text}")
+                    is Line.Item -> ItemText(line.text)
                 }
             }
         }
     }
 }
+
+/** ↔, the Material way: [Icons.AutoMirrored.Filled.ArrowForward] with a head at both ends. */
+private val LeftRightArrow = materialIcon("LeftRightArrow") {
+    materialPath {
+        moveTo(8f, 6f); lineTo(9.41f, 7.41f); lineTo(5.83f, 11f); horizontalLineTo(18.17f)
+        lineTo(14.59f, 7.41f); lineTo(16f, 6f); lineTo(22f, 12f); lineTo(16f, 18f)
+        lineTo(14.59f, 16.59f); lineTo(18.17f, 13f); horizontalLineTo(5.83f)
+        lineTo(9.41f, 16.59f); lineTo(8f, 18f); close()
+    }
+}
+
+/** Arrows drawn rather than typed: the glyphs come out tiny or off-level in OEM fonts. */
+private val arrows = mapOf('↔' to LeftRightArrow, '→' to Icons.AutoMirrored.Filled.ArrowForward)
+    .mapKeys { it.key.toString() }
+    .mapValues { (_, icon) ->
+        InlineTextContent(Placeholder(1.2.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+@Composable
+private fun ItemText(text: String) = Text(
+    buildAnnotatedString {
+        append("• ")
+        text.forEach { c -> if (c.toString() in arrows) appendInlineContent(c.toString(), c.toString()) else append(c) }
+    },
+    inlineContent = arrows,
+)
 
 /**
  * The piece's day as a bar from start to end: each run a block (depot runs lighter), layovers left
