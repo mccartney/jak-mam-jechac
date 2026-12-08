@@ -81,7 +81,7 @@ fun SegmentSelectScreen(
             val dayType = d.resolveServiceId(selection.date)?.substringAfterLast(':')
             val shifts = if (selection.shift == null || day == null || dayType == null) null
                 else fetchShifts(context, selection.date, dayType, online = false)
-            likely = shifts?.likely == true
+            likely = shifts?.isLikely(selection.line, selection.brigade) == true
             span = shifts?.let { splitShifts(day!!, it.of(selection.line, selection.brigade)) }
                 ?.firstOrNull { it.letter == selection.shift }
             chain = day
