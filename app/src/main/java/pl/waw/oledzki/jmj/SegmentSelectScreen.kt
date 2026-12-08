@@ -6,6 +6,7 @@ package pl.waw.oledzki.jmj
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,24 +67,23 @@ fun SegmentSelectScreen(
     val context = LocalContext.current
     var data by remember { mutableStateOf<LineData?>(null) }
     var chain by remember { mutableStateOf<List<Trip>?>(null) }
-    var span by remember { mutableStateOf<ShiftSpan?>(null) }
+    var shifts by remember { mutableStateOf<List<DutyPiece>>(emptyList()) }
     var likely by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
 
     LaunchedEffect(selection) {
-        loading = true; failed = false; span = null
+        loading = true; failed = false; shifts = emptyList()
         try {
             val d = fetchLine(context, selection.line)
             // null: the feed has no timetable on that date; empty: the brigade doesn't run then.
             val day = d.brigadeDay(selection.date, selection.brigade)
             // The shifts the duty tab just fetched: cached only, so this never waits on the network.
             val dayType = d.resolveServiceId(selection.date)?.substringAfterLast(':')
-            val shifts = if (selection.shift == null || day == null || dayType == null) null
+            val shiftDay = if (day.isNullOrEmpty() || dayType == null) null
                 else fetchShifts(context, selection.date, dayType, online = false)
-            likely = shifts?.likely == true
-            span = shifts?.let { splitShifts(day!!, it.of(selection.line, selection.brigade)) }
-                ?.firstOrNull { it.letter == selection.shift }
+            shifts = shiftDay?.let { dutyPieces(day!!, it.of(selection.line, selection.brigade)) }.orEmpty()
+            likely = shiftDay?.likely == true && !shifts.atDepot
             chain = day
             data = d
         } catch (e: Exception) {
@@ -101,8 +101,8 @@ fun SegmentSelectScreen(
         d == null || trips.isNullOrEmpty() -> Centered(modifier) { Text(stringResource(R.string.segment_empty)) }
         else -> {
             // A shift that can't be laid onto the day (no shifts at hand, or not this timetable) shows the whole duty.
-            val legs = span?.legs ?: trips.indices
-            SegmentList(selection, d, span?.trips(trips) ?: trips, span, likely, modifier) { onConfirm(legs.first + it, legs) }
+            val piece = shifts.firstOrNull { it.letter == selection.shift } ?: wholeDuty(trips)
+            SegmentList(selection, d, piece, shifts, likely, modifier) { onConfirm(piece.legs.first + it, piece.legs) }
         }
     }
 }
@@ -111,12 +111,13 @@ fun SegmentSelectScreen(
 private fun SegmentList(
     selection: BrigadeSelection,
     data: LineData,
-    trips: List<Trip>,
-    span: ShiftSpan?,
+    piece: DutyPiece,
+    shifts: List<DutyPiece>,
     likely: Boolean,
     modifier: Modifier,
     onConfirm: (Int) -> Unit,
 ) {
+    val trips = piece.trips
     // Re-read the clock on every return to the app and each minute while it's shown: the screen
     // may sit backgrounded for hours, and a sleeping phone's delay() timer doesn't tick.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -127,40 +128,48 @@ private fun SegmentList(
     }
     fun stopName(id: String?): String = id?.let { data.stops[it]?.name } ?: "—"
 
-    Column(
-        modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    // One scrolling list, so an expanded summary never squeezes the runs: the duty, its summary, then the runs.
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(stringResource(R.string.select_segment), style = MaterialTheme.typography.titleLarge)
-        val shift = when {
-            span == null -> null
-            likely -> stringResource(R.string.segment_shift_likely, span.letter)
-            else -> stringResource(R.string.segment_shift, span.letter)
-        }
-        Text(
-            listOfNotNull("${selection.line} / ${selection.brigade}", shift, selection.date.toString()).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (selection.shift != null && span == null) Text(
-            stringResource(R.string.segment_shift_unmatched, selection.shift),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            itemsIndexed(trips) { i, trip ->
-                SegmentRow(
-                    trip = trip,
-                    otherLine = trip.line?.takeIf { it != selection.line },
-                    origin = stopName(trip.stops.firstOrNull()?.stopId),
-                    destination = stopName(trip.stops.lastOrNull()?.stopId),
-                    isNow = i == now,
-                    onClick = { onConfirm(i) },
+        item("duty") {
+            val shift = when {
+                piece.letter == null -> null
+                likely -> stringResource(R.string.segment_shift_likely, piece.letter)
+                else -> stringResource(R.string.segment_shift, piece.letter)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    listOfNotNull("${selection.line} / ${selection.brigade}", shift, selection.date.toString()).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (selection.shift != null && piece.letter == null) Text(
+                    stringResource(R.string.segment_shift_unmatched, selection.shift),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
+        }
+        item("summary") {
+            // Ahead of time it's the point of opening the duty; today the driver wants the run list.
+            DutySummaryCard(piece, shifts.takeIf { piece.letter == null }.orEmpty(), selection.line, ::stopName,
+                expandedByDefault = selection.date != LocalDate.now())
+        }
+        item("title") {
+            Text(stringResource(R.string.select_segment), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp))
+        }
+        itemsIndexed(trips) { i, trip ->
+            SegmentRow(
+                trip = trip,
+                otherLine = trip.line?.takeIf { it != selection.line },
+                origin = stopName(trip.stops.firstOrNull()?.stopId),
+                destination = stopName(trip.stops.lastOrNull()?.stopId),
+                isNow = i == now,
+                onClick = { onConfirm(i) },
+            )
         }
     }
 }
@@ -177,8 +186,8 @@ private fun SegmentRow(
     // Depot moves only, by variant prefix. GTFS `exceptional` is no guide to "no passengers":
     // it also flags ordinary passenger runs on a non-standard variant (TX-…).
     val tag = when {
-        trip.varCode.startsWith("TD") -> stringResource(R.string.segment_pullout)
-        trip.varCode.startsWith("TZ") -> stringResource(R.string.segment_pullin)
+        trip.isPullOut -> stringResource(R.string.segment_pullout)
+        trip.isPullIn -> stringResource(R.string.segment_pullin)
         // A leg of a multi-line brigade run as another line: the driver sets that number on the sign.
         otherLine != null -> stringResource(R.string.segment_other_line, otherLine)
         else -> null
