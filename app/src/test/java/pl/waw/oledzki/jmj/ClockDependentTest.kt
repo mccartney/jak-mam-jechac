@@ -96,4 +96,13 @@ class ClockDependentTest {
     fun `nothing saved is never remembered`() {
         assertFalse(isRemembered(0L, saved))
     }
+
+    @Test
+    fun `break is the gap between one leg's arrival and the next one's departure`() {
+        assertEquals(10, breakMinutes(day[0], day[1]))
+        assertEquals(30, breakMinutes(day[3], trip("25:10", "25:40")))
+        assertEquals(4, breakMinutes(trip("06:00", "06:36"), trip("06:40", "07:10")))
+        assertNull(breakMinutes(trip("06:00", "06:37"), trip("06:40", "07:10")))
+        assertNull(breakMinutes(trip("06:00", "06:40"), trip("06:40", "07:10")))
+    }
 }
