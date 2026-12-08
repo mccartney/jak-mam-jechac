@@ -221,7 +221,7 @@ fun BrigadeSelectScreen(
                             onConfirm = { confirm(chosen) },
                             shiftRow = if (listed.size < 2) null else {
                                 {
-                                    ShiftRow(offered, chosen, spans == null, shiftDay?.likely == true) {
+                                    ShiftRow(offered, chosen, spans == null, shiftDay?.isLikely(line, brigade) == true) {
                                         shift = it; confirm(it)
                                     }
                                 }

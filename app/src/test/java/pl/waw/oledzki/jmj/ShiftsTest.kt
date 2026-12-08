@@ -4,6 +4,7 @@
 package pl.waw.oledzki.jmj
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -86,19 +87,34 @@ class ShiftsTest {
         assertNull(splitShifts(day, listOf(Shift("A", "04:21", "12:21"), Shift("B", "12:21", "12:21"), Shift("C", "12:21", "22:20"))))
     }
 
-    private val shiftDay = parseShifts(
+    private val shiftDay = ShiftDay(emptyMap(), parseShifts(
         """{"date":"2026-12-07","dayType":"PcS","depots":{"R7":"2026-12-07"},"brigades":{
             "107/3":[{"s":"A","from":"04:21","to":"12:21"},{"s":"B","from":"12:21","to":"22:20"}],
             "209/572":[{"s":"A","from":"03:59","to":"12:00"}]}}""",
-        likely = true,
-    )
+    ))
 
     @Test
     fun `shifts are looked up by line and brigade`() {
         assertEquals(listOf("A", "B"), shiftDay.of("107", "3").map { it.letter })
         assertEquals(Shift("B", "12:21", "22:20"), shiftDay.of("107", "3")[1])
-        assertTrue(shiftDay.likely)
+        assertTrue(shiftDay.isLikely("107", "3"))
         assertTrue(shiftDay.of("108", "3").isEmpty())
+    }
+
+    @Test
+    fun `a brigade the dated file doesn't have yet takes the likely shifts`() {
+        // 8 Dec 2026: by evening the dated file had only Kleszczowa and Stalowa.
+        val day = ShiftDay(
+            parseShifts("""{"brigades":{"523/1":[{"s":"A","from":"04:00","to":"12:00"},{"s":"B","from":"12:00","to":"20:00"}]}}"""),
+            parseShifts("""{"brigades":{"523/1":[{"s":"A","from":"04:10","to":"12:10"}],
+                "107/3":[{"s":"A","from":"04:21","to":"12:21"},{"s":"B","from":"12:21","to":"22:20"}]}}"""),
+        )
+        assertEquals("12:00", day.of("523", "1")[0].to)
+        assertFalse(day.isLikely("523", "1"))
+        assertEquals(2, day.of("107", "3").size)
+        assertTrue(day.isLikely("107", "3"))
+        assertTrue(day.of("108", "3").isEmpty())
+        assertFalse(day.isLikely("108", "3"))
     }
 
     @Test
