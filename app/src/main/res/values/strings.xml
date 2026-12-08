@@ -22,6 +22,7 @@
     <string name="segment_pullout">wyjazd z zajezdni</string>
     <string name="segment_pullin">zjazd do zajezdni</string>
     <string name="segment_other_line">linia %1$s</string>
+    <string name="segment_break">przerwa %1$d min</string>
     <string name="segment_shift">zmiana %1$s</string>
     <string name="segment_shift_likely">zmiana %1$s (przewidywana)</string>
     <string name="segment_shift_unmatched">Nie udało się wyznaczyć zmiany %1$s, pokazuję całą służbę</string>
