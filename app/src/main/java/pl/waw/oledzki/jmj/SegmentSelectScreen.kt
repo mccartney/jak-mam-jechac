@@ -4,6 +4,7 @@
 package pl.waw.oledzki.jmj
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Card
@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -161,15 +162,20 @@ private fun SegmentList(
         item("title") {
             Text(stringResource(R.string.select_segment), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp))
         }
-        itemsIndexed(trips) { i, trip ->
-            SegmentRow(
-                trip = trip,
-                otherLine = trip.line?.takeIf { it != selection.line },
-                origin = stopName(trip.stops.firstOrNull()?.stopId),
-                destination = stopName(trip.stops.lastOrNull()?.stopId),
-                isNow = i == now,
-                onClick = { onConfirm(i) },
-            )
+        trips.forEachIndexed { i, trip ->
+            if (i > 0) breakMinutes(trips[i - 1], trip)?.let { min ->
+                item { BreakRow(trips[i - 1].arrival, trip.departure, min) }
+            }
+            item {
+                SegmentRow(
+                    trip = trip,
+                    otherLine = trip.line?.takeIf { it != selection.line },
+                    origin = stopName(trip.stops.firstOrNull()?.stopId),
+                    destination = stopName(trip.stops.lastOrNull()?.stopId),
+                    isNow = i == now,
+                    onClick = { onConfirm(i) },
+                )
+            }
         }
     }
 }
@@ -238,6 +244,36 @@ private fun SegmentRow(
             }
         }
     }
+}
+
+/** The layover between two legs: a slim, untappable strip in its own colour, so it reads as a gap, not a leg. */
+@Composable
+private fun BreakRow(from: String?, to: String?, minutes: Int) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        // Green: a break is good news. The M3 baseline scheme has no green role, hence fixed shades.
+        colors = if (isSystemInDarkTheme()) CardDefaults.cardColors(Color(0xFF1E4D2B), Color(0xFFC8EBD1))
+            else CardDefaults.cardColors(Color(0xFFEAF5EC), Color(0xFF2E5E3A)),
+    ) {
+        Text(
+            buildAnnotatedString {
+                appendTime(from); append(" – "); appendTime(to)
+                append(" · "); append(stringResource(R.string.segment_break, minutes))
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/**
+ * Minutes between [prev] reaching its last stop and [next] leaving its first, or null when it's
+ * 3 minutes or less: a short turnaround at the terminus isn't worth a row of its own.
+ */
+internal fun breakMinutes(prev: Trip, next: Trip): Int? {
+    val from = prev.arrival?.let(::hhmmToMinutes) ?: return null
+    val to = next.departure?.let(::hhmmToMinutes) ?: return null
+    return (to - from).takeIf { it > 3 }
 }
 
 /** A leg time as a clock reads it, after midnight with a small raised "+1" (flight-timetable style). */
