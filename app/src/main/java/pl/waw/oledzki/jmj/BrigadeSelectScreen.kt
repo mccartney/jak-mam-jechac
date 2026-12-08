@@ -97,7 +97,7 @@ fun BrigadeSelectScreen(
     val draft = BrigadeSelection(line, brigade, date, shift)
     LaunchedEffect(draft, current) { onChanging(current != null && draft != current) }
     var query by rememberSaveable { mutableStateOf("") }
-    // Most lines are plain numbers, so the search opens on the number pad; a tap switches to letters.
+    // Most lines are plain numbers, so the search opens on the number pad; the button shows the current mode, a tap switches.
     var numpad by rememberSaveable { mutableStateOf(true) }
     // "zmień" stashes the line/brigade/shift it cleared, so Back can undo it until another line is picked.
     var previous by rememberSaveable { mutableStateOf<Triple<String, String, String?>?>(null) }
@@ -198,7 +198,7 @@ fun BrigadeSelectScreen(
                                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
                                             Icon(Icons.Default.Clear, stringResource(R.string.clear_search))
                                         }
-                                        TextButton(onClick = { numpad = !numpad }) { Text(if (numpad) "ABC" else "123") }
+                                        TextButton(onClick = { numpad = !numpad }) { Text(if (numpad) "123" else "ABC") }
                                     }
                                 },
                                 keyboardOptions = KeyboardOptions(keyboardType = if (numpad) KeyboardType.Number else KeyboardType.Text),
