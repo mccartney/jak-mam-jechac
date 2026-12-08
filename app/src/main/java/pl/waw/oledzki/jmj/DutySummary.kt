@@ -323,7 +323,7 @@ private val LeftRightArrow = materialIcon("LeftRightArrow") {
         moveTo(8f, 6f); lineTo(9.41f, 7.41f); lineTo(5.83f, 11f); horizontalLineTo(18.17f)
         lineTo(14.59f, 7.41f); lineTo(16f, 6f); lineTo(22f, 12f); lineTo(16f, 18f)
         lineTo(14.59f, 16.59f); lineTo(18.17f, 13f); horizontalLineTo(5.83f)
-        lineTo(9.41f, 16.59f); lineTo(8f, 18f); close()
+        lineTo(9.41f, 16.59f); lineTo(8f, 18f); lineTo(2f, 12f); close()
     }
 }
 
@@ -331,7 +331,7 @@ private val LeftRightArrow = materialIcon("LeftRightArrow") {
 private val arrows = mapOf('↔' to LeftRightArrow, '→' to Icons.AutoMirrored.Filled.ArrowForward)
     .mapKeys { it.key.toString() }
     .mapValues { (_, icon) ->
-        InlineTextContent(Placeholder(1.2.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        InlineTextContent(Placeholder(1.4.em, 1.4.em, PlaceholderVerticalAlign.TextCenter)) {
             Icon(icon, contentDescription = null, modifier = Modifier.fillMaxSize())
         }
     }
