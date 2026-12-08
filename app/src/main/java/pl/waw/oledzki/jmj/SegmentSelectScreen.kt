@@ -83,7 +83,7 @@ fun SegmentSelectScreen(
             val shiftDay = if (day.isNullOrEmpty() || dayType == null) null
                 else fetchShifts(context, selection.date, dayType, online = false)
             shifts = shiftDay?.let { dutyPieces(day!!, it.of(selection.line, selection.brigade)) }.orEmpty()
-            likely = shiftDay?.likely == true && !shifts.atDepot
+            likely = shiftDay?.isLikely(selection.line, selection.brigade) == true && !shifts.atDepot
             chain = day
             data = d
         } catch (e: Exception) {

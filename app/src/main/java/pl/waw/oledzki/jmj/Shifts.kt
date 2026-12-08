@@ -17,23 +17,35 @@ import java.time.LocalDate
  */
 data class Shift(val letter: String, val from: String, val to: String)
 
-/** A date's shift file. [likely]: the last same-day-type date's shifts, as the dated file isn't out yet. */
-class ShiftDay(val likely: Boolean, private val brigades: Map<String, List<Shift>>) {
-    /** The brigade's shifts, in order. Brigades numbered 100+ are unique per day, so they match on any line. */
-    fun of(line: String, brigade: String): List<Shift> {
+/**
+ * A date's shifts: its [dated] file, and the [likely] one (the last same-day-type date of each
+ * depot) for brigades the dated file doesn't have. The dated file fills up depot by depot during
+ * the day, so a brigade of a depot not in it yet takes the likely shifts.
+ */
+class ShiftDay(private val dated: Map<String, List<Shift>>, private val likely: Map<String, List<Shift>>) {
+    /** The brigade's shifts, in order. */
+    fun of(line: String, brigade: String): List<Shift> = find(dated, line, brigade) ?: find(likely, line, brigade).orEmpty()
+
+    /** Its shifts are the likely ones, the dated file not having them (yet). */
+    fun isLikely(line: String, brigade: String): Boolean =
+        find(dated, line, brigade) == null && find(likely, line, brigade) != null
+
+    // Brigades numbered 100+ are unique per day, so they match on any line.
+    private fun find(brigades: Map<String, List<Shift>>, line: String, brigade: String): List<Shift>? {
         brigades["$line/$brigade"]?.let { return it }
-        if ((brigade.toIntOrNull() ?: 0) < 100) return emptyList()
-        return brigades.entries.firstOrNull { it.key.substringAfter('/') == brigade }?.value.orEmpty()
+        if ((brigade.toIntOrNull() ?: 0) < 100) return null
+        return brigades.entries.firstOrNull { it.key.substringAfter('/') == brigade }?.value
     }
 }
 
-internal fun parseShifts(json: String, likely: Boolean): ShiftDay {
+/** A shift file's brigades: "line/brigade" to its shifts. */
+internal fun parseShifts(json: String): Map<String, List<Shift>> {
     val b = JSONObject(json).getJSONObject("brigades")
-    return ShiftDay(likely, b.keys().asSequence().associateWith { key ->
+    return b.keys().asSequence().associateWith { key ->
         b.getJSONArray(key).let { a ->
             List(a.length()) { a.getJSONObject(it).run { Shift(getString("s"), getString("from"), getString("to")) } }
         }
-    })
+    }
 }
 
 // Tomorrow's shifts appear in the afternoon, so re-check far more often than the timetable
@@ -41,21 +53,23 @@ internal fun parseShifts(json: String, likely: Boolean): ShiftDay {
 private const val SHIFTS_TTL_MS = 10L * 60 * 1000
 
 /**
- * The shifts for [date]: its dated file, else the likely one for its [dayType]. Null when neither
+ * The shifts for [date]: its dated file and the likely one for its [dayType]. Null when neither
  * is available (other depots and operators aren't in the feed at all). With [online] false only
  * the cached copies are read, so the run picker and the map never wait on the network.
  */
 suspend fun fetchShifts(context: Context, date: LocalDate, dayType: String, online: Boolean = true): ShiftDay? =
     withContext(Dispatchers.IO) {
         val dir = context.cacheDir.resolve("shifts").apply { mkdirs() }
-        fun load(name: String, likely: Boolean): ShiftDay? {
+        fun load(name: String): Map<String, List<Shift>>? {
             val file = dir.resolve(name)
             val fresh = file.exists() && System.currentTimeMillis() - file.lastModified() < SHIFTS_TTL_MS
-            // A dated file not published yet is a 403 from S3: fall through to the likely one.
+            // A dated file not published yet is a 403 from S3: the likely one covers it.
             if (online && !fresh) runCatching { file.refreshFrom("$DATA_BASE_URL/shifts/$name") }
-            return file.takeIf { it.exists() }?.let { runCatching { parseShifts(it.readText(), likely) }.getOrNull() }
+            return file.takeIf { it.exists() }?.let { runCatching { parseShifts(it.readText()) }.getOrNull() }
         }
-        load("$date.json", likely = false) ?: load("likely-$dayType.json", likely = true)
+        val dated = load("$date.json")
+        val likely = load("likely-$dayType.json")
+        if (dated == null && likely == null) null else ShiftDay(dated.orEmpty(), likely.orEmpty())
     }
 
 /** A place in a brigade's day: stop [stop] of trip [trip]. (chain size, 0) is past its end. */
