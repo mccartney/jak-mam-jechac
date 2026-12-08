@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -54,12 +55,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -93,6 +97,8 @@ fun BrigadeSelectScreen(
     val draft = BrigadeSelection(line, brigade, date, shift)
     LaunchedEffect(draft, current) { onChanging(current != null && draft != current) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Most lines are plain numbers, so the search opens on the number pad; a tap switches to letters.
+    var numpad by rememberSaveable { mutableStateOf(true) }
     // "zmień" stashes the line/brigade/shift it cleared, so Back can undo it until another line is picked.
     var previous by rememberSaveable { mutableStateOf<Triple<String, String, String?>?>(null) }
     BackHandler(enabled = previous != null) {
@@ -178,6 +184,9 @@ fun BrigadeSelectScreen(
                     }
                     selected == null -> {
                         item("search") {
+                            // Coming from "Zmień" the driver is about to type, so focus the field (and open the keyboard).
+                            val focus = remember { FocusRequester() }
+                            LaunchedEffect(Unit) { if (previous != null) focus.requestFocus() }
                             OutlinedTextField(
                                 value = query,
                                 onValueChange = { query = it },
@@ -185,11 +194,15 @@ fun BrigadeSelectScreen(
                                 singleLine = true,
                                 leadingIcon = { Icon(Icons.Default.Search, null) },
                                 trailingIcon = {
-                                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                                        Icon(Icons.Default.Clear, stringResource(R.string.clear_search))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                            Icon(Icons.Default.Clear, stringResource(R.string.clear_search))
+                                        }
+                                        TextButton(onClick = { numpad = !numpad }) { Text(if (numpad) "ABC" else "123") }
                                     }
                                 },
-                                modifier = Modifier.fillMaxWidth(),
+                                keyboardOptions = KeyboardOptions(keyboardType = if (numpad) KeyboardType.Number else KeyboardType.Text),
+                                modifier = Modifier.fillMaxWidth().focusRequester(focus),
                             )
                         }
                         items(filtered, key = { it.first.line }) { (info, hit) ->
@@ -217,7 +230,7 @@ fun BrigadeSelectScreen(
                                 brigade = b; shift = null
                                 if (shiftDay?.of(line, b).orEmpty().size < 2) confirm(null)
                             },
-                            onChangeLine = { previous = Triple(line, brigade, shift); line = ""; brigade = ""; shift = null },
+                            onChangeLine = { previous = Triple(line, brigade, shift); line = ""; brigade = ""; shift = null; numpad = true },
                             onConfirm = { confirm(chosen) },
                             shiftRow = if (listed.size < 2) null else {
                                 {
