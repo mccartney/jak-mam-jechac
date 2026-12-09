@@ -200,9 +200,11 @@ internal fun kolkaCount(halves: Int): String {
 // The card's text lives here rather than in strings.xml so the tests can read it as the driver
 // does (the app is Polish only).
 
-/** The card's first line: the span and the driving time. */
-internal fun spanText(piece: DutyPiece) =
-    "Służba ${clock(piece.start)} – ${clock(piece.end)} (${duration(minutes(piece.start, piece.end))}), jazda ${duration(piece.driving)}"
+/** The card's first line: the span, no "(+1)" after midnight, which is plain from the hours. */
+internal fun spanText(piece: DutyPiece) = "Służba ${clockTime(piece.start).first} – ${clockTime(piece.end).first}"
+
+/** Under it, quieter: how long the duty is, and how much of it is driving. */
+internal fun hoursText(piece: DutyPiece) = "${duration(minutes(piece.start, piece.end))}, jazda ${duration(piece.driving)}"
 
 /** One line of the expanded card: a shift's [Title] (a dodatek's peaks), a section's [Heading], or an [Item] in it. */
 internal sealed interface Line {
@@ -297,7 +299,15 @@ fun DutySummaryCard(
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(spanText(piece), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(spanText(piece), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val style = MaterialTheme.typography.bodySmall
+                        val grey = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(Clock, contentDescription = null, Modifier.padding(end = 4.dp).size(with(LocalDensity.current) { style.lineHeight.toDp() }), tint = grey)
+                        Text(hoursText(piece), style = style, color = grey)
+                    }
+                }
                 Icon(
                     if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = stringResource(R.string.summary_details),
@@ -305,11 +315,25 @@ fun DutySummaryCard(
             }
             DayBar(piece, marks = shifts.drop(1).mapNotNull { it.takeOver })
             if (!expanded) return@Column
-            summaryLines(piece, shifts, ownLine) { stopName(it) }.forEach { line ->
-                when (line) {
-                    is Line.Title -> Text(line.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-                    is Line.Heading -> Text(line.text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    is Line.Item -> ItemText(line)
+            // A stop's name stays on one line: "Rondo Unii Europejskiej → Os. Górczewska" may wrap at the arrow, never inside "Os. Górczewska".
+            val lines = summaryLines(piece, shifts, ownLine) { stopName(it).replace(' ', '\u00A0') }
+            Column {
+                lines.forEachIndexed { i, line ->
+                    // A heading sits right on its items and well clear of the section above, so each section reads as one block.
+                    val previous = lines.getOrNull(i - 1)
+                    val top = Modifier.padding(
+                        top = when {
+                            previous == null -> 4.dp
+                            line is Line.Item -> if (previous is Line.Heading) 2.dp else 6.dp
+                            line is Line.Heading && previous is Line.Title -> 4.dp
+                            else -> 12.dp
+                        },
+                    )
+                    when (line) {
+                        is Line.Title -> Text(line.text, top, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        is Line.Heading -> Text(line.text, top, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        is Line.Item -> ItemText(line, top)
+                    }
                 }
             }
         }
@@ -327,7 +351,7 @@ private val marks = mapOf(Mark.Depot to Depot, Mark.Loop to Loop, Mark.Route to 
 
 /** The item's [Mark] where a bullet would be, level with its first line, then the text. */
 @Composable
-private fun ItemText(item: Line.Item) = Row {
+private fun ItemText(item: Line.Item, modifier: Modifier) = Row(modifier) {
     val style = LocalTextStyle.current
     val line = with(LocalDensity.current) { style.lineHeight.toDp() }
     Icon(
