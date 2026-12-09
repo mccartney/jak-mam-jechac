@@ -38,6 +38,9 @@
     <string name="map_no_permission">Brak dostępu do lokalizacji — mapa nie pokaże, gdzie jesteś</string>
     <string name="map_location_off">Lokalizacja (GPS) jest wyłączona</string>
     <string name="map_open_settings">Ustawienia</string>
+    <string name="map_offline_route">Brak połączenia — nie udało się pobrać trasy</string>
+    <string name="map_offline_basemap">Brak połączenia — mapa bez tła</string>
+    <string name="map_retry">Spróbuj ponownie</string>
     <string name="attributions_link">Źródła danych</string>
     <string name="attributions_title">Źródła danych i licencje</string>
     <string name="attributions_transit">Dane rozkładowe</string>

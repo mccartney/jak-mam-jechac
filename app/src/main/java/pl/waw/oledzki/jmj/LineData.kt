@@ -5,8 +5,17 @@ package pl.waw.oledzki.jmj
 
 import android.content.Context
 import android.os.Build
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLng
 import java.io.File
@@ -138,39 +147,64 @@ private const val DATA_TTL_MS = 24L * 60 * 60 * 1000
 private val parsedLines = ConcurrentHashMap<String, Pair<Long, LineData>>()
 
 /**
- * Fetches and parses a line, caching to disk so a later dead zone still renders. The cached
- * copy is reused while it's younger than [DATA_TTL_MS] and no older than the brigade index,
- * so re-downloading the index (incl. pull-to-refresh) also refreshes the lines picked from it.
+ * A line, cached to disk so a later dead zone still renders: the cached copy at once, then the
+ * re-downloaded one if it changed. The cached copy is re-checked once it's older than
+ * [DATA_TTL_MS] or than the brigade index, so re-downloading the index (incl. pull-to-refresh)
+ * also refreshes the lines picked from it. Only waits on the network with nothing cached.
  */
-suspend fun fetchLine(context: Context, line: String): LineData = withContext(Dispatchers.IO) {
+fun lineFlow(context: Context, line: String): Flow<LineData> = flow {
     val cache = context.cacheDir.resolve("$line.json")
     val index = context.cacheDir.resolve("brigades.json")
     val fresh = cache.exists() &&
         System.currentTimeMillis() - cache.lastModified() < DATA_TTL_MS &&
         cache.lastModified() >= index.lastModified()
-    if (!fresh) try {
-        cache.refreshFrom("$DATA_BASE_URL/lines/$line.json")
-    } catch (e: Exception) {
-        if (!cache.exists()) throw e   // otherwise fall back to the copy we have
+    emitCachedThenRefreshed(cache, "$DATA_BASE_URL/lines/$line.json", fresh) {
+        val stamp = it.lastModified()
+        parsedLines[line]?.takeIf { p -> p.first == stamp }?.second
+            ?: parseLine(it.readText()).also { d -> parsedLines[line] = stamp to d }
     }
-    val stamp = cache.lastModified()
-    parsedLines[line]?.takeIf { it.first == stamp }?.second
-        ?: parseLine(cache.readText()).also { parsedLines[line] = stamp to it }
-}
+}.flowOn(Dispatchers.IO)
+
+/** The line as cached (re-checked in the background), for a single look rather than following it. */
+suspend fun fetchLine(context: Context, line: String): LineData = lineFlow(context, line).first()
 
 /**
- * Fetches the line/brigade picker index, served from the on-disk cache while it's fresh.
- * [force] skips the freshness check to re-download now (the pull-to-refresh gesture).
+ * The line/brigade picker index: the cached copy at once, then the re-downloaded one if it
+ * changed. [force] re-checks a fresh copy too (the pull-to-refresh gesture).
  */
-suspend fun fetchBrigades(context: Context, force: Boolean = false): BrigadeIndex = withContext(Dispatchers.IO) {
+fun brigadesFlow(context: Context, force: Boolean = false): Flow<BrigadeIndex> = flow {
     val cache = context.cacheDir.resolve("brigades.json")
     val fresh = !force && cache.exists() && System.currentTimeMillis() - cache.lastModified() < DATA_TTL_MS
-    if (!fresh) try {
-        cache.refreshFrom("$DATA_BASE_URL/brigades.json")
-    } catch (e: Exception) {
-        if (!cache.exists()) throw e   // otherwise fall back to the copy we have
-    }
-    parseBrigades(cache.readText())
+    emitCachedThenRefreshed(cache, "$DATA_BASE_URL/brigades.json", fresh) { parseBrigades(it.readText()) }
+}.flowOn(Dispatchers.IO)
+
+/** A map style's JSON, cached like the timetable so the map draws without waiting on (or having) a network. */
+fun styleFlow(context: Context, url: String, name: String): Flow<String> = flow {
+    val cache = context.cacheDir.resolve("style-$name.json")
+    val fresh = cache.exists() && System.currentTimeMillis() - cache.lastModified() < DATA_TTL_MS
+    emitCachedThenRefreshed(cache, url, fresh) { it.readText() }
+}.flowOn(Dispatchers.IO)
+
+// Re-downloads run here rather than in the screen that asked, so leaving the screen doesn't drop
+// one half-way, and the screens asking for the same file at once share it.
+private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private val refreshes = ConcurrentHashMap<String, Deferred<Result<Boolean>>>()
+
+/**
+ * Emits [cache] parsed, if there is one, then re-downloads it from [url] unless [fresh] and emits
+ * it again if it changed. A failed download is an error only with nothing cached to fall back on.
+ */
+private suspend fun <T> FlowCollector<T>.emitCachedThenRefreshed(cache: File, url: String, fresh: Boolean, parse: (File) -> T) {
+    val had = cache.exists()
+    val refresh = if (fresh) null else refreshes.getOrPut(url) {
+        // Lazy, so a copy that loses the race to be put is never started.
+        refreshScope.async(start = CoroutineStart.LAZY) {
+            try { runCatching { cache.refreshFrom(url) } } finally { refreshes.remove(url) }
+        }
+    }.also { it.start() }
+    if (had) emit(parse(cache))
+    val changed = refresh?.await()?.getOrElse { if (had) false else throw it } ?: false
+    if (changed || !had) emit(parse(cache))
 }
 
 internal fun parseBrigades(json: String): BrigadeIndex {
@@ -218,9 +252,9 @@ private fun File.writeAtomically(bytes: ByteArray) {
  * Brings this cache file up to date with [url] by a conditional GET against the S3 ETag kept
  * beside it (`<name>.etag`): an unchanged object costs a bodiless 304, on which the file is just
  * re-stamped as fresh, instead of a multi-MB re-download (e.g. the lines re-checked after a
- * pull-to-refresh of the index, within the same day's build).
+ * pull-to-refresh of the index, within the same day's build). True if the body was replaced.
  */
-internal fun File.refreshFrom(url: String) {
+internal fun File.refreshFrom(url: String): Boolean {
     val etagFile = resolveSibling("$name.etag")
     // A pinned (read-only) side-load isn't what the ETag describes, so never revalidate it.
     val etag = etagFile.takeIf { canWrite() && it.exists() }?.readText()
@@ -236,7 +270,7 @@ internal fun File.refreshFrom(url: String) {
     try {
         if (conn.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED) {
             setLastModified(System.currentTimeMillis())
-            return
+            return false
         }
         val raw = conn.inputStream   // throws on an HTTP error
         val stream = if (conn.contentEncoding.equals("gzip", ignoreCase = true)) GZIPInputStream(raw) else raw
@@ -244,6 +278,7 @@ internal fun File.refreshFrom(url: String) {
         etagFile.delete()   // never left pairing a new body with the old ETag
         writeAtomically(bytes)
         conn.getHeaderField("ETag")?.let { etagFile.writeText(it) }
+        return true
     } finally {
         conn.disconnect()
     }
