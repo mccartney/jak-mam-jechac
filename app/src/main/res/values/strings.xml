@@ -26,6 +26,7 @@
     <string name="segment_shift">zmiana %1$s</string>
     <string name="segment_shift_likely">zmiana %1$s (przewidywana)</string>
     <string name="segment_shift_unmatched">Nie udało się wyznaczyć zmiany %1$s, pokazuję całą służbę</string>
+    <string name="summary_details">Szczegóły</string>
     <string name="tab_sluzba">Służba</string>
     <string name="tab_kurs">Kurs</string>
     <string name="tab_mapa">Mapa</string>

@@ -143,10 +143,10 @@ fun BrigadeSelectScreen(
     val listed = shiftDay?.of(line, brigade).orEmpty()
     // The listed shifts laid onto the brigade's day, offered only once they line up with the
     // timetable: null while checking, empty when they don't. Loads the line the run picker needs next anyway.
-    val spans by produceState<List<ShiftSpan>?>(null, listed, line, brigade, date) {
+    val spans by produceState<List<DutyPiece>?>(null, listed, line, brigade, date) {
         value = null
         value = if (listed.size < 2) emptyList()
-        else runCatching { fetchLine(context, line).brigadeDay(date, brigade)?.let { splitShifts(it, listed) } }.getOrNull().orEmpty()
+        else runCatching { fetchLine(context, line).brigadeDay(date, brigade)?.let { dutyPieces(it, listed) } }.getOrNull().orEmpty()
     }
 
     val loaded = index?.lines
@@ -212,7 +212,7 @@ fun BrigadeSelectScreen(
                     else -> {
                         // A shift the (re)checked day no longer has falls back to the whole duty; one not
                         // checked yet (or offline, with no shifts at hand) is kept for the run picker to check.
-                        val offered = spans?.map { it.letter }.orEmpty()
+                        val offered = spans?.mapNotNull { it.letter }.orEmpty()
                         val chosen = if (shiftDay == null || spans == null) shift else shift.takeIf { it in offered }
                         fun confirm(shift: String?) {
                             val selection = BrigadeSelection(line, brigade, date, shift)
@@ -234,7 +234,7 @@ fun BrigadeSelectScreen(
                             onConfirm = { confirm(chosen) },
                             shiftRow = if (listed.size < 2) null else {
                                 {
-                                    ShiftRow(offered, chosen, spans == null, shiftDay?.isLikely(line, brigade) == true) {
+                                    ShiftRow(offered, chosen, spans == null, shiftDay?.isLikely(line, brigade) == true && spans?.atDepot != true) {
                                         shift = it; confirm(it)
                                     }
                                 }
