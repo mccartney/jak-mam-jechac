@@ -200,9 +200,11 @@ internal fun kolkaCount(halves: Int): String {
 // The card's text lives here rather than in strings.xml so the tests can read it as the driver
 // does (the app is Polish only).
 
-/** The card's first line: the span and the driving time. */
-internal fun spanText(piece: DutyPiece) =
-    "Służba ${clock(piece.start)} – ${clock(piece.end)} (${duration(minutes(piece.start, piece.end))}), jazda ${duration(piece.driving)}"
+/** The card's first line: the span, no "(+1)" after midnight, which is plain from the hours. */
+internal fun spanText(piece: DutyPiece) = "Służba ${clockTime(piece.start).first} – ${clockTime(piece.end).first}"
+
+/** Under it, quieter: how long the duty is, and how much of it is driving. */
+internal fun hoursText(piece: DutyPiece) = "${duration(minutes(piece.start, piece.end))}, jazda ${duration(piece.driving)}"
 
 /** One line of the expanded card: a shift's [Title] (a dodatek's peaks), a section's [Heading], or an [Item] in it. */
 internal sealed interface Line {
@@ -297,7 +299,15 @@ fun DutySummaryCard(
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(spanText(piece), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(spanText(piece), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val style = MaterialTheme.typography.bodySmall
+                        val grey = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(Clock, contentDescription = null, Modifier.padding(end = 4.dp).size(with(LocalDensity.current) { style.lineHeight.toDp() }), tint = grey)
+                        Text(hoursText(piece), style = style, color = grey)
+                    }
+                }
                 Icon(
                     if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = stringResource(R.string.summary_details),
