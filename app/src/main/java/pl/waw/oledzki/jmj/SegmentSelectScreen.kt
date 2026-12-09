@@ -47,9 +47,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
+
+/** One emission of the line, worked out for the selection. */
+private class Loaded(val data: LineData, val day: List<Trip>?, val shifts: List<DutyPiece>, val likely: Boolean)
 
 /**
  * Second step: the chosen brigade runs several legs across the day (depot pull-out,
@@ -74,22 +80,25 @@ fun SegmentSelectScreen(
 
     LaunchedEffect(selection) {
         loading = true; failed = false; shifts = emptyList()
-        try {
-            val d = fetchLine(context, selection.line)
+        // The cached line at once, then again if the background re-check brought a newer one.
+        lineFlow(context, selection.line).map { d ->
             // null: the feed has no timetable on that date; empty: the brigade doesn't run then.
             val day = d.brigadeDay(selection.date, selection.brigade)
             // The shifts the duty tab just fetched: cached only, so this never waits on the network.
             val dayType = d.resolveServiceId(selection.date)?.substringAfterLast(':')
             val shiftDay = if (day.isNullOrEmpty() || dayType == null) null
                 else fetchShifts(context, selection.date, dayType, online = false)
-            shifts = shiftDay?.let { dutyPieces(day!!, it.of(selection.line, selection.brigade)) }.orEmpty()
-            likely = shiftDay?.isLikely(selection.line, selection.brigade) == true && !shifts.atDepot
-            chain = day
-            data = d
-        } catch (e: Exception) {
+            val pieces = shiftDay?.let { dutyPieces(day!!, it.of(selection.line, selection.brigade)) }.orEmpty()
+            Loaded(d, day, pieces, shiftDay?.isLikely(selection.line, selection.brigade) == true && !pieces.atDepot)
+        }.catch {
             failed = true
+        }.onCompletion {
+            if (it == null) loading = false
+        }.collect { r ->
+            shifts = r.shifts; likely = r.likely; chain = r.day; data = r.data
+            // A cached copy without the date may be an old one: wait for the re-check before saying so.
+            if (r.day != null) loading = false
         }
-        loading = false
     }
 
     val d = data

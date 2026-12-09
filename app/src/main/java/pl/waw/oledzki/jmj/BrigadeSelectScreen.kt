@@ -65,6 +65,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -108,16 +109,10 @@ fun BrigadeSelectScreen(
     var showPicker by remember { mutableStateOf(false) }
     var showAttributions by remember { mutableStateOf(false) }
 
-    // The line/brigade index, cached on disk (see fetchBrigades).
+    // The line/brigade index, cached on disk (see brigadesFlow).
     var index by remember { mutableStateOf<BrigadeIndex?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        try {
-            index = fetchBrigades(context)
-        } catch (e: Exception) {
-            failed = true
-        }
-    }
+    LaunchedEffect(Unit) { brigadesFlow(context).catch { failed = true }.collect { index = it } }
 
     // Pull down past the top of the list to re-download the index (and check for an app update);
     // the form is left as it is.
@@ -127,11 +122,7 @@ fun BrigadeSelectScreen(
         onRefresh()
         refreshing = true
         failed = false
-        try {
-            index = fetchBrigades(context, force = true)
-        } catch (e: Exception) {
-            failed = true
-        }
+        brigadesFlow(context, force = true).catch { failed = true }.collect { index = it }
         refreshing = false
     }
 

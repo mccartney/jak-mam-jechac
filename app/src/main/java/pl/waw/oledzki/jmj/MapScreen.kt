@@ -12,6 +12,8 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -38,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,6 +84,10 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import kotlin.random.Random
 
@@ -89,6 +96,11 @@ import kotlin.random.Random
 // were too faint ("dark") or too sparse ("fiord") to read the streets at a glance.
 private const val LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 private const val DARK_STYLE = "https://tiles.versatiles.org/assets/styles/colorful-dark/style.json"
+// Only a background (each style's own colour): drawn under the route while the style isn't cached yet.
+private fun bareStyle(dark: Boolean) =
+    """{"version":8,"sources":{},"layers":[{"id":"bg","type":"background","paint":{"background-color":"${if (dark) "#282725" else "#f8f4f0"}"}}]}"""
+// How long the map waits for a style it hasn't cached before drawing the route on the bare background.
+private const val STYLE_WAIT_MS = 2000L
 private val WARSAW = LatLng(52.2297, 21.0122)
 
 // Style layers we strip after load to keep the driver's street view readable:
@@ -331,9 +343,34 @@ fun MapScreen(
 
     val mapView = rememberMapViewWithLifecycle()
 
-    // Fetch the whole brigade-day chain from S3 (cached to disk for dead zones).
+    // A load that failed for want of a network: the strip offers a retry, and the network coming
+    // back retries by itself.
+    var routeFailed by remember { mutableStateOf(false) }
+    var styleFailed by remember { mutableStateOf(false) }
+    var routeAttempt by remember { mutableIntStateOf(0) }
+    var styleAttempt by remember { mutableIntStateOf(0) }
+    fun retry() {
+        if (routeFailed) routeAttempt++
+        if (styleFailed) styleAttempt++
+    }
+    DisposableEffect(context) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = retry()
+        }
+        connectivity.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+        onDispose { connectivity.unregisterNetworkCallback(callback) }
+    }
+
+    // The whole brigade-day chain from S3, cached to disk for dead zones: the cached copy at once,
+    // then again if the background re-check brought a newer one.
     var plan by remember { mutableStateOf<RoutePlan?>(null) }
-    LaunchedEffect(selection) { plan = loadRoute(context, selection) }
+    LaunchedEffect(selection, routeAttempt) {
+        routeFailed = false
+        lineFlow(context, selection.line)
+            .catch { Log.w("JMJ", "couldn't load line ${selection.line}", it); routeFailed = true }
+            .collect { plan = buildRoute(it, selection) }
+    }
     // The active leg is controlled by the parent (the Kurs tab shows it); auto-advance
     // at a terminus reports the new index up via onLegChange.
     val leg = plan?.legs?.getOrNull(activeLeg)
@@ -341,6 +378,22 @@ fun MapScreen(
     // Holds the map + loaded style once both are ready, so the location effect
     // below can react to permission being granted at any time.
     var ready by remember { mutableStateOf<Pair<MapLibreMap, Style>?>(null) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    LaunchedEffect(map, styleAttempt) {
+        val m = map ?: return@LaunchedEffect
+        fun show(json: String) = m.setStyle(Style.Builder().fromJson(json)) { style ->
+            HIDDEN_STYLE_LAYERS.forEach { style.removeLayer(it) }
+            ready = m to style
+        }
+        // Cached, the style draws at once, network or not. Not cached yet, the bare background
+        // carries the route, the stops and the puck until it downloads, or for good offline.
+        val bare = if (ready == null) launch { delay(STYLE_WAIT_MS); show(bareStyle(dark)) } else null
+        val json = styleFlow(context, if (dark) DARK_STYLE else LIGHT_STYLE, if (dark) "dark" else "light")
+            .catch {}.firstOrNull()
+        bare?.cancel()
+        styleFailed = json == null
+        show(json ?: bareStyle(dark))
+    }
 
     // Until the first GPS fix arrives we frame the whole route; once it does, the location
     // callback drives the camera into the current position and we stop re-framing the line.
@@ -368,23 +421,24 @@ fun MapScreen(
                 context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
         }
+        when {
+            routeFailed -> Banner(R.string.map_offline_route, R.string.map_retry, ::retry)
+            styleFailed -> Banner(R.string.map_offline_basemap, R.string.map_retry, ::retry)
+        }
         nextStop?.let { NextStopBar(it) }
         Box(Modifier.weight(1f)) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = {
                 mapView.apply {
-                    getMapAsync { map ->
+                    getMapAsync { m ->
                         setMaximumFps(MAP_MAX_FPS)   // renderer exists once the map is ready
-                        map.cameraPosition =
+                        m.cameraPosition =
                             CameraPosition.Builder().target(WARSAW).zoom(DRIVER_ZOOM).build()
-                        map.addOnCameraMoveStartedListener { reason ->
+                        m.addOnCameraMoveStartedListener { reason ->
                             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                                 movedByUser = true
                             }
                         }
-                        map.setStyle(if (dark) DARK_STYLE else LIGHT_STYLE) { style ->
-                            HIDDEN_STYLE_LAYERS.forEach { style.removeLayer(it) }
-                            ready = map to style
-                        }
+                        map = m   // the style is set by the effect above
                     }
                 }
             })
@@ -552,11 +606,15 @@ private fun isLocationOn(context: Context) =
 
 /** A strip above the map saying why there's no position, with a shortcut to the fixing setting. */
 @Composable
-private fun LocationBanner(textRes: Int, onOpenSettings: () -> Unit) {
+private fun LocationBanner(textRes: Int, onOpenSettings: () -> Unit) = Banner(textRes, R.string.map_open_settings, onOpenSettings)
+
+/** A strip above the map saying what's missing, with what to do about it. */
+@Composable
+private fun Banner(textRes: Int, actionRes: Int, onAction: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(textRes), Modifier.weight(1f).padding(vertical = 12.dp))
-            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.map_open_settings)) }
+            TextButton(onClick = onAction) { Text(stringResource(actionRes)) }
         }
     }
 }
@@ -631,17 +689,11 @@ private fun frameStops(
 }
 
 /**
- * Loads the selected brigade's whole day: fetch the line, resolve the day's service via
- * the feed calendar, take the brigade's chain, and build a renderable leg for each trip.
+ * Builds the selected brigade's whole day from its line: resolve the day's service via the
+ * feed calendar, take the brigade's chain, and build a renderable leg for each trip.
  * Returns null (map stays bare) if anything is missing, rather than crashing.
  */
-private suspend fun loadRoute(context: Context, selection: BrigadeSelection): RoutePlan? {
-    val data = try {
-        fetchLine(context, selection.line)
-    } catch (e: Exception) {
-        Log.w("JMJ", "couldn't load line ${selection.line}", e)
-        return null
-    }
+private fun buildRoute(data: LineData, selection: BrigadeSelection): RoutePlan? {
     val chain = data.brigadeDay(selection.date, selection.brigade)?.takeIf { it.isNotEmpty() } ?: return null
     // The whole day as one arc-indexed path (depot moves with no shape collapse to a point);
     // trip index == leg index, so the cursor's active trip is directly the active leg.
