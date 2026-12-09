@@ -305,7 +305,8 @@ fun DutySummaryCard(
             }
             DayBar(piece, marks = shifts.drop(1).mapNotNull { it.takeOver })
             if (!expanded) return@Column
-            summaryLines(piece, shifts, ownLine) { stopName(it) }.forEach { line ->
+            // A stop's name stays on one line: "Rondo Unii Europejskiej → Os. Górczewska" may wrap at the arrow, never inside "Os. Górczewska".
+            summaryLines(piece, shifts, ownLine) { stopName(it).replace(' ', '\u00A0') }.forEach { line ->
                 when (line) {
                     is Line.Title -> Text(line.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     is Line.Heading -> Text(line.text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
