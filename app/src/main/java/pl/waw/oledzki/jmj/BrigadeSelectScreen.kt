@@ -37,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
@@ -83,7 +84,8 @@ import java.time.ZoneOffset
 fun BrigadeSelectScreen(
     current: BrigadeSelection?,
     modifier: Modifier = Modifier,
-    onChanging: (Boolean) -> Unit,
+    /** Whether the form is a re-pick of [current], and the duty it's moved to when only the date changed. */
+    onChanging: (changing: Boolean, redated: BrigadeSelection?) -> Unit,
     onRefresh: () -> Unit,
     onConfirm: (BrigadeSelection) -> Unit,
 ) {
@@ -93,10 +95,6 @@ fun BrigadeSelectScreen(
     var line by rememberSaveable { mutableStateOf(current?.line.orEmpty()) }
     var brigade by rememberSaveable { mutableStateOf(current?.brigade.orEmpty()) }
     var shift by rememberSaveable { mutableStateOf(current?.shift) }
-    // Any edit away from the confirmed duty ("zmień", another date) is a re-pick until it's
-    // confirmed, undone, or the tab is left; the tabs show their names meanwhile.
-    val draft = BrigadeSelection(line, brigade, date, shift)
-    LaunchedEffect(draft, current) { onChanging(current != null && draft != current) }
     var query by rememberSaveable { mutableStateOf("") }
     // Most lines are plain numbers, so the search opens on the number pad; the button shows the current mode, a tap switches.
     var numpad by rememberSaveable { mutableStateOf(true) }
@@ -142,6 +140,20 @@ fun BrigadeSelectScreen(
 
     val loaded = index?.lines
     val selected = loaded?.firstOrNull { it.line == line }
+
+    // A shift the (re)checked day no longer has falls back to the whole duty; one not
+    // checked yet (or offline, with no shifts at hand) is kept for the run picker to check.
+    val offered = spans?.mapNotNull { it.letter }.orEmpty()
+    val chosen = if (shiftDay == null || spans == null) shift else shift.takeIf { it in offered }
+
+    // Any edit away from the confirmed duty ("zmień", another date) is a re-pick until it's
+    // confirmed, undone, or the tab is left; the tabs show their names meanwhile. When only the
+    // date changed, to a day the brigade runs too, leaving the tab takes the new date, no "Dalej" needed.
+    val draft = BrigadeSelection(line, brigade, date, shift)
+    val redated = current?.takeIf { it.line == line && it.brigade == brigade && it.date != date }
+        ?.takeIf { selected != null && brigade in selected.brigades(day) }
+        ?.let { BrigadeSelection(line, brigade, date, chosen) }
+    LaunchedEffect(draft, current, redated) { onChanging(current != null && draft != current, redated) }
     // Each shown line with where the query hit it (null when there's no query).
     val filtered = remember(loaded, query) {
         val all = loaded.orEmpty().sortedWith(lineOrder)
@@ -201,15 +213,7 @@ fun BrigadeSelectScreen(
                         }
                     }
                     else -> {
-                        // A shift the (re)checked day no longer has falls back to the whole duty; one not
-                        // checked yet (or offline, with no shifts at hand) is kept for the run picker to check.
-                        val offered = spans?.mapNotNull { it.letter }.orEmpty()
-                        val chosen = if (shiftDay == null || spans == null) shift else shift.takeIf { it in offered }
-                        fun confirm(shift: String?) {
-                            val selection = BrigadeSelection(line, brigade, date, shift)
-                            saveSelection(context, selection)   // remembered for the next 12h
-                            onConfirm(selection)
-                        }
+                        fun confirm(shift: String?) = onConfirm(BrigadeSelection(line, brigade, date, shift))
                         brigadeItems(
                             info = selected,
                             day = day,
@@ -292,6 +296,7 @@ private fun feedDates(index: BrigadeIndex?): SelectableDates {
 
 /**
  * Read-only date field, with the date's day-type (the feed's, else the weekday rule) as a static suffix.
+ * The date reads "Dziś (2026-12-09)", "Jutro (2026-12-10)"…, one other than today's in bold, like the bar the other tabs show.
  * The overlay box opens the picker (a click is otherwise swallowed).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -299,11 +304,12 @@ private fun feedDates(index: BrigadeIndex?): SelectableDates {
 private fun DateField(date: LocalDate, day: String, onClick: () -> Unit) {
     Box {
         OutlinedTextField(
-            value = date.toString(),
+            value = "${dayName(date)} ($date)",
             onValueChange = {},
             readOnly = true,
             label = { Text(stringResource(R.string.select_date)) },
             suffix = { Text(day) },
+            textStyle = if (otherDay(date) != null) LocalTextStyle.current.copy(fontWeight = FontWeight.Bold) else LocalTextStyle.current,
             modifier = Modifier.fillMaxWidth(),
         )
         Box(Modifier.matchParentSize().clickable(onClick = onClick))
@@ -519,7 +525,7 @@ private const val KEY_SHIFT = "shift"   // absent for the whole duty (and in sel
 private const val KEY_SAVED_AT = "savedAt"
 private const val REMEMBER_MS = 12L * 60 * 60 * 1000   // 12h: roughly one shift
 
-private fun saveSelection(context: Context, selection: BrigadeSelection) {
+internal fun saveSelection(context: Context, selection: BrigadeSelection) {
     context.getSharedPreferences(SELECTION_PREFS, Context.MODE_PRIVATE).edit()
         .putString(KEY_DATE, selection.date.toString())
         .putString(KEY_LINE, selection.line)
