@@ -306,11 +306,24 @@ fun DutySummaryCard(
             DayBar(piece, marks = shifts.drop(1).mapNotNull { it.takeOver })
             if (!expanded) return@Column
             // A stop's name stays on one line: "Rondo Unii Europejskiej → Os. Górczewska" may wrap at the arrow, never inside "Os. Górczewska".
-            summaryLines(piece, shifts, ownLine) { stopName(it).replace(' ', '\u00A0') }.forEach { line ->
-                when (line) {
-                    is Line.Title -> Text(line.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-                    is Line.Heading -> Text(line.text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    is Line.Item -> ItemText(line)
+            val lines = summaryLines(piece, shifts, ownLine) { stopName(it).replace(' ', '\u00A0') }
+            Column {
+                lines.forEachIndexed { i, line ->
+                    // A heading sits right on its items and well clear of the section above, so each section reads as one block.
+                    val previous = lines.getOrNull(i - 1)
+                    val top = Modifier.padding(
+                        top = when {
+                            previous == null -> 4.dp
+                            line is Line.Item -> if (previous is Line.Heading) 2.dp else 6.dp
+                            line is Line.Heading && previous is Line.Title -> 4.dp
+                            else -> 12.dp
+                        },
+                    )
+                    when (line) {
+                        is Line.Title -> Text(line.text, top, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        is Line.Heading -> Text(line.text, top, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        is Line.Item -> ItemText(line, top)
+                    }
                 }
             }
         }
@@ -328,7 +341,7 @@ private val marks = mapOf(Mark.Depot to Depot, Mark.Loop to Loop, Mark.Route to 
 
 /** The item's [Mark] where a bullet would be, level with its first line, then the text. */
 @Composable
-private fun ItemText(item: Line.Item) = Row {
+private fun ItemText(item: Line.Item, modifier: Modifier) = Row(modifier) {
     val style = LocalTextStyle.current
     val line = with(LocalDensity.current) { style.lineHeight.toDp() }
     Icon(
