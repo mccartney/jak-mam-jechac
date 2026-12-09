@@ -76,11 +76,11 @@ class DutySummaryTest {
         assertEquals(
             """
             ## Wjazd
-            • przejazd do Esperanto bez pasażerów
+            • zajezdnia → Esperanto (bez pasażerów)
             ## Główna część
             • 2,5 kółka Esperanto ↔ Metro Wilanowska
             ## Zjazd
-            • z pętli Metro Wilanowska do zajezdni
+            • Metro Wilanowska → zajezdnia
             """.trimIndent(),
             card(wholeDuty(day), "107", name = name),
         )
@@ -92,13 +92,11 @@ class DutySummaryTest {
         assertEquals(
             """
             ## Wjazd
-            • przejazd do PKP Włochy bez pasażerów
-            • potem do pętli Stegny
+            • zajezdnia → PKP Włochy (bez pasażerów) → Stegny
             ## Główna część
             • 1 kółko Stegny ↔ Os. Górczewska
             ## Zjazd
-            • z pętli Stegny do Rondo Unii Europejskiej z pasażerami
-            • potem do zajezdni
+            • Stegny → Rondo Unii Europejskiej → zajezdnia
             """.trimIndent(),
             card(a, "189", name = name),
         )
@@ -110,20 +108,18 @@ class DutySummaryTest {
             """
             # Zmiana A · 06:04 – 10:00
             ## Wjazd
-            • przejazd do PKP Włochy bez pasażerów
-            • potem do pętli Stegny
+            • zajezdnia → PKP Włochy (bez pasażerów) → Stegny
             ## Główna część
             • 1 kółko Stegny ↔ Os. Górczewska
             ## Zjazd
-            • z pętli Stegny do Rondo Unii Europejskiej z pasażerami
-            • potem do zajezdni
+            • Stegny → Rondo Unii Europejskiej → zajezdnia
             # Zmiana B · 13:08 – 20:17
             ## Wjazd
-            • przejazd do Rondo Unii Europejskiej bez pasażerów
+            • zajezdnia → Rondo Unii Europejskiej (bez pasażerów)
             ## Główna część
             • Rondo Unii Europejskiej → Os. Górczewska
             ## Zjazd
-            • z Os. Górczewska do zajezdni
+            • Os. Górczewska → zajezdnia
             """.trimIndent(),
             card(wholeDuty(d34), "189", name = name),
         )
@@ -135,7 +131,7 @@ class DutySummaryTest {
         assertEquals(
             """
             ## Wjazd
-            • przejazd do Esperanto bez pasażerów
+            • zajezdnia → Esperanto (bez pasażerów)
             ## Główna część
             • 1,5 kółka Esperanto ↔ Metro Wilanowska
             • zmiana o 07:40, Metro Wilanowska
@@ -148,7 +144,7 @@ class DutySummaryTest {
             • przejęcie o 07:40, Metro Wilanowska
             • 1 kółko Metro Wilanowska ↔ Esperanto
             ## Zjazd
-            • z pętli Metro Wilanowska do zajezdni
+            • Metro Wilanowska → zajezdnia
             """.trimIndent(),
             card(shifts[1], "107", name = name),
         )
@@ -168,19 +164,19 @@ class DutySummaryTest {
             """
             # Zmiana A · 05:30 – 06:45
             ## Wjazd
-            • przejazd do N bez pasażerów
+            • zajezdnia → N (bez pasażerów)
             ## Główna część
             • N → W
             • W → U
             ## Zjazd
-            • z U do zajezdni
+            • U → zajezdnia
             # Zmiana B · 13:30 – 15:25
             ## Wjazd
-            • przejazd do U bez pasażerów
+            • zajezdnia → U (bez pasażerów)
             ## Główna część
             • 2 kółka U ↔ W
             ## Zjazd
-            • z pętli U do zajezdni
+            • U → zajezdnia
             """.trimIndent(),
             card(duty("N>W", "W>U") + duty("U>W", "W>U", "U>W", "W>U", start = "14:00"), "401"),
         )
@@ -201,12 +197,11 @@ class DutySummaryTest {
         assertEquals(
             """
             ## Wjazd
-            • przejazd do S bez pasażerów
+            • zajezdnia → S (bez pasażerów)
             ## Główna część
             • na zmianę: linia 128, 3,5 kółka S ↔ P i 2 kółka P ↔ L
             ## Zjazd
-            • z pętli P do T z pasażerami
-            • potem do zajezdni
+            • P → T → zajezdnia
             """.trimIndent(),
             card(duty(*runs), "175"),
         )
@@ -218,14 +213,11 @@ class DutySummaryTest {
         assertEquals(
             """
             ## Wjazd
-            • przejazd do W bez pasażerów
-            • potem do L
-            • potem do pętli P (linia 175)
+            • zajezdnia → W (bez pasażerów) → L → P (linia 175)
             ## Główna część
             • linia 128, 1 kółko P ↔ S
             ## Zjazd
-            • z pętli P do T z pasażerami (linia 175)
-            • potem do zajezdni
+            • P → T (linia 175) → zajezdnia
             """.trimIndent(),
             card(duty("W>L", "175:L>P", "128:P>S", "128:S>P", "175:P>T"), "331"),
         )

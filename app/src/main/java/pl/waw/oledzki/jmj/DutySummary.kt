@@ -11,19 +11,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.materialIcon
-import androidx.compose.material.icons.materialPath
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -209,8 +209,11 @@ internal sealed interface Line {
     val text: String
     data class Title(override val text: String) : Line
     data class Heading(override val text: String) : Line
-    data class Item(override val text: String) : Line
+    data class Item(override val text: String, val mark: Mark) : Line
 }
+
+/** What an item is about, drawn in place of its bullet point. */
+internal enum class Mark { Depot, Loop, Route, Handover, Clock }
 
 /**
  * The expanded card: per peak (a dodatek has two, each its own shift), Wjazd, Główna część and
@@ -219,14 +222,14 @@ internal sealed interface Line {
  */
 internal fun summaryLines(piece: DutyPiece, shifts: List<DutyPiece>, ownLine: String, name: (String) -> String): List<Line> = buildList {
     fun on(line: String?) = line?.let { "linia $it, " }.orEmpty()
-    fun tag(line: String?) = line?.let { " (linia $it)" }.orEmpty()     // after a "potem do …"
+    fun tag(line: String?) = line?.let { " (linia $it)" }.orEmpty()     // after a hop in the wjazd or zjazd
     fun passengers(t: Trip) = if (t.withPassengers) "z pasażerami" else "bez pasażerów"
     fun stop(st: StopTime) = name(st.stopId)
     fun kolka(k: Step.Kolka) = on(k.line) + kolkaCount(k.halves) + " " + k.stops.joinToString(if (k.stops.size == 2) " ↔ " else " – ")
-    fun section(title: String, items: List<String>) {
+    fun section(title: String, items: List<Line.Item>) {
         if (items.isEmpty()) return
         add(Line.Heading(title))
-        items.forEach { add(Line.Item(it)) }
+        addAll(items)
     }
     val peaks = peaks(piece.trips)
     peaks.forEachIndexed { p, peak ->
@@ -236,45 +239,41 @@ internal fun summaryLines(piece: DutyPiece, shifts: List<DutyPiece>, ownLine: St
         val handOver = piece.handOver.takeIf { p == peaks.lastIndex }
         if (peaks.size > 1) add(Line.Title("Zmiana ${piece.letter ?: ('A' + p)} · ${clock(takeOver ?: first.departure!!)} – ${clock(handOver ?: last.arrival!!)}"))
         val (wjazd, main, zjazd) = sections(peak, ownLine, name)
-        // A terminus of a kółko reads as "pętla Stegny"; a stop a part-route ends at, just its name.
-        val loops = main.flatMap { s ->
-            when (s) {
-                is Step.Kolka -> s.stops
-                is Step.Alternating -> s.first.stops + s.second.stops
-                is Step.Run -> emptyList()
-            }
-        }.toSet()
-        fun place(n: String) = if (n in loops) "pętli $n" else n
+        // The way out and the way back each as one chain: zajezdnia → PKP Włochy (bez pasażerów) → Stegny.
+        fun hop(r: Step) = (r as Step.Run).let { " → ${it.b}" + tag(it.line) }
         if (wjazd != null) section(
             "Wjazd",
-            listOf("przejazd do ${stop(first.stops.last())} ${passengers(first)}") +
-                wjazd.map { it as Step.Run; "potem do ${place(it.b)}" + tag(it.line) },
+            listOf(Line.Item("zajezdnia → ${stop(first.stops.last())} (${passengers(first)})" + wjazd.joinToString("") { hop(it) }, Mark.Depot)),
         )
         section(
             "Główna część",
-            listOfNotNull(takeOver?.let { "przejęcie o ${clock(it)}, ${stop(first.stops.first())}" }) +
+            listOfNotNull(takeOver?.let { Line.Item("przejęcie o ${clock(it)}, ${stop(first.stops.first())}", Mark.Handover) }) +
                 main.map { s ->
                     when (s) {
-                        is Step.Kolka -> kolka(s)
-                        is Step.Alternating -> "na zmianę: ${kolka(s.first)} i ${kolka(s.second)}"
-                        is Step.Run -> on(s.line) + (if (s.n > 1) "${s.n} × " else "") + "${s.a} → ${s.b}"
+                        is Step.Kolka -> Line.Item(kolka(s), Mark.Loop)
+                        is Step.Alternating -> Line.Item("na zmianę: ${kolka(s.first)} i ${kolka(s.second)}", Mark.Loop)
+                        is Step.Run -> Line.Item(on(s.line) + (if (s.n > 1) "${s.n} × " else "") + "${s.a} → ${s.b}", Mark.Route)
                     }
                 } +
-                listOfNotNull(handOver?.let { "zmiana o ${clock(it)}, ${stop(last.stops.last())}" }),
+                listOfNotNull(handOver?.let { Line.Item("zmiana o ${clock(it)}, ${stop(last.stops.last())}", Mark.Handover) }),
         )
         if (zjazd != null) section(
             "Zjazd",
-            zjazd.mapIndexed { i, s ->
-                s as Step.Run
-                (if (i == 0) "z ${place(s.a)} do ${place(s.b)} z pasażerami" else "potem do ${place(s.b)}") + tag(s.line)
-            } + ((if (zjazd.isEmpty()) "z ${place(stop(last.stops.first()))} do zajezdni" else "potem do zajezdni") +
-                if (last.withPassengers) " z pasażerami" else ""),
+            listOf(
+                Line.Item(
+                    (zjazd.firstOrNull()?.let { (it as Step.Run).a } ?: stop(last.stops.first())) + zjazd.joinToString("") { hop(it) } +
+                        " → zajezdnia" + if (last.withPassengers) " (z pasażerami)" else "",
+                    Mark.Depot,
+                ),
+            ),
         )
     }
     // Handovers on the road; a dodatek's shifts are its peaks above.
     if (shifts.size > 1 && peaks.size == 1) section(
         "Zmiany",
-        shifts.map { s -> "${s.letter}  ${clock(s.start)} – ${clock(s.end)}" + s.handOver?.let { ", " + stop(s.trips.last().stops.last()) }.orEmpty() },
+        shifts.map { s ->
+            Line.Item("${s.letter}  ${clock(s.start)} – ${clock(s.end)}" + s.handOver?.let { ", " + stop(s.trips.last().stops.last()) }.orEmpty(), Mark.Clock)
+        },
     )
 }
 
@@ -310,40 +309,43 @@ fun DutySummaryCard(
                 when (line) {
                     is Line.Title -> Text(line.text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     is Line.Heading -> Text(line.text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    is Line.Item -> ItemText(line.text)
+                    is Line.Item -> ItemText(line)
                 }
             }
         }
     }
 }
 
-/** ↔, the Material way: [Icons.AutoMirrored.Filled.ArrowForward] with a head at both ends. */
-private val LeftRightArrow = materialIcon("LeftRightArrow") {
-    materialPath {
-        moveTo(8f, 6f); lineTo(9.41f, 7.41f); lineTo(5.83f, 11f); horizontalLineTo(18.17f)
-        lineTo(14.59f, 7.41f); lineTo(16f, 6f); lineTo(22f, 12f); lineTo(16f, 18f)
-        lineTo(14.59f, 16.59f); lineTo(18.17f, 13f); horizontalLineTo(5.83f)
-        lineTo(9.41f, 16.59f); lineTo(8f, 18f); lineTo(2f, 12f); close()
+/** [ArrowRight] and [ArrowLeftRight] in place of the glyphs, in the accent colour, one text slot wide. */
+private val arrows = mapOf("→" to ArrowRight, "↔" to ArrowLeftRight).mapValues { (_, icon) ->
+    InlineTextContent(Placeholder(1.4.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        Icon(icon, contentDescription = null, Modifier.fillMaxSize(), tint = MaterialTheme.colorScheme.primary)
     }
 }
 
-/** Arrows drawn rather than typed: the glyphs come out tiny or off-level in OEM fonts. */
-private val arrows = mapOf('↔' to LeftRightArrow, '→' to Icons.AutoMirrored.Filled.ArrowForward)
-    .mapKeys { it.key.toString() }
-    .mapValues { (_, icon) ->
-        InlineTextContent(Placeholder(1.4.em, 1.4.em, PlaceholderVerticalAlign.TextCenter)) {
-            Icon(icon, contentDescription = null, modifier = Modifier.fillMaxSize())
-        }
-    }
+private val marks = mapOf(Mark.Depot to Depot, Mark.Loop to Loop, Mark.Route to Route, Mark.Handover to Handover, Mark.Clock to Clock)
 
+/** The item's [Mark] where a bullet would be, level with its first line, then the text. */
 @Composable
-private fun ItemText(text: String) = Text(
-    buildAnnotatedString {
-        append("• ")
-        text.forEach { c -> if (c.toString() in arrows) appendInlineContent(c.toString(), c.toString()) else append(c) }
-    },
-    inlineContent = arrows,
-)
+private fun ItemText(item: Line.Item) = Row {
+    val style = LocalTextStyle.current
+    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Icon(
+        marks.getValue(item.mark),
+        contentDescription = null,
+        modifier = Modifier.padding(end = 8.dp).size(line),
+        tint = MaterialTheme.colorScheme.primary,
+    )
+    Text(
+        buildAnnotatedString {
+            // An arrow stays on the line of the stop it points to: "… Europejskiej / → zajezdnia".
+            item.text.replace("→ ", "→\u00A0").replace("↔ ", "↔\u00A0").forEach { c ->
+                if (c.toString() in arrows) appendInlineContent(c.toString(), c.toString()) else append(c)
+            }
+        },
+        inlineContent = arrows,
+    )
+}
 
 /**
  * The piece's day as a bar from start to end: each run a block (depot runs lighter), layovers left

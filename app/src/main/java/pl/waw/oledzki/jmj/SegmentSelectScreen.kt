@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -218,11 +217,14 @@ private fun SegmentRow(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                if (tag != null) Text(
-                    tag,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (tag != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (trip.isPullOut || trip.isPullIn) Icon(Depot, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        tag,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (isNow) Text(
                     stringResource(R.string.segment_now),
                     style = MaterialTheme.typography.labelLarge,
@@ -235,10 +237,12 @@ private fun SegmentRow(
             val style = MaterialTheme.typography.bodyLarge
             Text(origin, style = style)
             Row {
+                val line = with(LocalDensity.current) { style.lineHeight.toDp() }
                 Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
+                    ArrowRight,
                     contentDescription = null,
-                    modifier = Modifier.size(with(LocalDensity.current) { style.lineHeight.toDp() }).padding(3.dp),
+                    modifier = Modifier.size(line * 1.4f, line).padding(start = 2.dp, end = 6.dp),
+                    tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(destination, style = style)
             }
