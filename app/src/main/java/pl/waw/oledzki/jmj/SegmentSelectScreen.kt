@@ -264,9 +264,7 @@ private fun SegmentRow(
 private fun BreakRow(from: String?, to: String?, minutes: Int) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        // Green: a break is good news. The M3 baseline scheme has no green role, hence fixed shades.
-        colors = if (isSystemInDarkTheme()) CardDefaults.cardColors(Color(0xFF1E4D2B), Color(0xFFC8EBD1))
-            else CardDefaults.cardColors(Color(0xFFEAF5EC), Color(0xFF2E5E3A)),
+        colors = breakColors().let { (bg, fg) -> CardDefaults.cardColors(bg, fg) },
     ) {
         Text(
             buildAnnotatedString {
@@ -278,6 +276,11 @@ private fun BreakRow(from: String?, to: String?, minutes: Int) {
         )
     }
 }
+
+/** Background and content colour of a break. Green: a break is good news. The M3 baseline scheme has no green role, hence fixed shades. */
+@Composable
+internal fun breakColors(): Pair<Color, Color> =
+    if (isSystemInDarkTheme()) Color(0xFF1E4D2B) to Color(0xFFC8EBD1) else Color(0xFFEAF5EC) to Color(0xFF2E5E3A)
 
 /**
  * Minutes between [prev] reaching its last stop and [next] leaving its first, or null when it's
