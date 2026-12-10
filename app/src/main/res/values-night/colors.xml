@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="map_control">#272A2C</color>
+    <color name="map_control_on">#DDE3EA</color>
+    <color name="map_control_dim">#8B9198</color>
+</resources>

@@ -3,6 +3,7 @@
 
 package pl.waw.oledzki.jmj
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,20 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -293,23 +290,20 @@ fun DutySummaryCard(
     expandedByDefault: Boolean,
 ) {
     var expanded by rememberSaveable(expandedByDefault) { mutableStateOf(expandedByDefault) }
-    Card(
-        Modifier.fillMaxWidth().clickable { expanded = !expanded },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Card(Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(spanText(piece), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(spanText(piece), style = MaterialTheme.typography.titleLarge)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val style = MaterialTheme.typography.bodySmall
-                        val grey = MaterialTheme.colorScheme.onSurfaceVariant
+                        val style = MaterialTheme.typography.bodyMedium
+                        val grey = muted
                         Icon(Clock, contentDescription = null, Modifier.padding(end = 4.dp).size(with(LocalDensity.current) { style.lineHeight.toDp() }), tint = grey)
                         Text(hoursText(piece), style = style, color = grey)
                     }
                 }
                 Icon(
-                    if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    painterResource(if (expanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
                     contentDescription = stringResource(R.string.summary_details),
                 )
             }
@@ -330,8 +324,8 @@ fun DutySummaryCard(
                         },
                     )
                     when (line) {
-                        is Line.Title -> Text(line.text, top, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        is Line.Heading -> Text(line.text, top, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        is Line.Title -> Text(line.text, top, style = MaterialTheme.typography.titleMedium)
+                        is Line.Heading -> Text(line.text, top, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = muted)
                         is Line.Item -> ItemText(line, top)
                     }
                 }
@@ -379,8 +373,8 @@ private fun ItemText(item: Line.Item, modifier: Modifier) = Row(modifier) {
 @Composable
 private fun DayBar(piece: DutyPiece, marks: List<String>) {
     val work = MaterialTheme.colorScheme.primary
-    val mark = MaterialTheme.colorScheme.error
     val pause = breakColors().first         // the gaps are breaks, coloured as in the list below
+    val mark = MaterialTheme.colorScheme.surface      // a handover cuts the bar
     val start = hhmmToMinutes(piece.start)
     val total = (hhmmToMinutes(piece.end) - start).coerceAtLeast(1).toFloat()
     Canvas(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))) {

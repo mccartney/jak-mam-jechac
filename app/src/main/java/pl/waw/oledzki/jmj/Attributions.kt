@@ -3,6 +3,7 @@
 
 package pl.waw.oledzki.jmj
 
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,15 +86,15 @@ fun AttributionsDialog(feedVersion: String?, onDismiss: () -> Unit) {
                 feedVersion?.let {
                     Text(
                         stringResource(R.string.attributions_feed_version, it),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = muted,
                     )
                 }
                 Section(R.string.attributions_basemap, BASEMAP_CREDITS, uri)
                 Text(
                     stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -106,7 +107,7 @@ fun AttributionsDialog(feedVersion: String?, onDismiss: () -> Unit) {
 private fun Section(titleRes: Int, credits: List<Credit>, uri: UriHandler) {
     Text(
         stringResource(titleRes),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.padding(top = 4.dp),
     )
     credits.forEach { c ->
@@ -114,6 +115,7 @@ private fun Section(titleRes: Int, credits: List<Credit>, uri: UriHandler) {
             c.label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
+            textDecoration = TextDecoration.Underline,
             modifier = Modifier.clickable { uri.openUri(c.url) }.padding(vertical = 2.dp),
         )
     }

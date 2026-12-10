@@ -3,7 +3,6 @@
 
 package pl.waw.oledzki.jmj
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,12 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,7 +58,6 @@ internal fun formatDeviation(sec: Long): String {
 /** A slim strip above the map: next stop name, NŻ for a request stop, and the ± deviation. */
 @Composable
 fun NextStopBar(next: NextStop) {
-    val dark = isSystemInDarkTheme()
     // Its own clock: the deviation ticks every second, not just when a GPS fix arrives.
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -70,7 +68,7 @@ fun NextStopBar(next: NextStop) {
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -86,23 +84,23 @@ fun NextStopBar(next: NextStop) {
                 next.post?.let { Text(it, style = MaterialTheme.typography.titleLarge, maxLines = 1) }
             }
             if (next.onRequest) {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.small) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
                     Text(
                         stringResource(R.string.map_on_request),
                         Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
                     )
                 }
             }
             scheduleDeviation(next.due, now)?.let { dev ->
                 Text(
                     formatDeviation(dev),
+                    // Bigger than the value level (see Look.kt): read at a glance while driving.
                     style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
                     color = when {
-                        dev > 0 -> if (dark) Color(0xFF66D98A) else Color(0xFF1B8A3A)
-                        dev < 0 -> if (dark) Color(0xFFFF5252) else Color(0xFFB60000)
+                        dev > 0 -> MaterialTheme.colorScheme.tertiary
+                        dev < 0 -> MaterialTheme.colorScheme.error
                         else -> Color.Unspecified
                     },
                 )

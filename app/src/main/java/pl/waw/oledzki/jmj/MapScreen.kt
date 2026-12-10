@@ -25,25 +25,21 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -383,7 +379,7 @@ fun MapScreen(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     LaunchedEffect(map, styleAttempt) {
         val m = map ?: return@LaunchedEffect
-        fun show(json: String) = m.setStyle(Style.Builder().fromJson(json)) { style ->
+        fun show(json: String) = m.setStyle(Style.Builder().fromJson(mutedStyle(json))) { style ->
             HIDDEN_STYLE_LAYERS.forEach { style.removeLayer(it) }
             ready = m to style
         }
@@ -433,6 +429,10 @@ fun MapScreen(
                 mapView.apply {
                     getMapAsync { m ->
                         setMaximumFps(MAP_MAX_FPS)   // renderer exists once the map is ready
+                        // The compass as one of our map buttons: neutral disc, slate needle, at the FABs' 16dp margin.
+                        val margin = (16 * resources.displayMetrics.density).toInt()
+                        m.uiSettings.setCompassImage(ContextCompat.getDrawable(context, R.drawable.ic_compass)!!)
+                        m.uiSettings.setCompassMargins(0, margin, margin, 0)
                         m.cameraPosition =
                             CameraPosition.Builder().target(WARSAW).zoom(DRIVER_ZOOM).build()
                         m.addOnCameraMoveStartedListener { reason ->
@@ -459,16 +459,17 @@ fun MapScreen(
                     FloatingActionButton(onClick = {
                         movedByUser = false
                         ready?.first?.animateCamera(CameraUpdateFactory.newCameraPosition(frame), CAMERA_ANIM_MS)
-                    }) {
+                    }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Icon(painterResource(R.drawable.ic_my_location), stringResource(R.string.map_recenter))
                     }
                 }
                 // Manual override at the terminus: jump to the next run if the auto-advance hasn't
                 // (or shouldn't) fire. Only near the terminus, and gone once tapped — no double-tap.
                 if (nearTerminus && activeLeg + 1 < (plan?.legs?.size ?: 0) && activeLeg < lastLeg) {
-                    Button(onClick = { nearTerminus = false; onLegChange(activeLeg + 1) }) {
-                        Text(stringResource(R.string.map_next_trip))
-                    }
+                    ExtendedFloatingActionButton(
+                        onClick = { nearTerminus = false; onLegChange(activeLeg + 1) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ) { Text(stringResource(R.string.map_next_trip)) }
                 }
             }
             if (showAttributions) {
@@ -612,14 +613,8 @@ private fun LocationBanner(textRes: Int, onOpenSettings: () -> Unit) = Banner(te
 
 /** A strip above the map saying what's missing, with what to do about it. */
 @Composable
-private fun Banner(textRes: Int, actionRes: Int, onAction: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(textRes), Modifier.weight(1f).padding(vertical = 12.dp))
-            TextButton(onClick = onAction) { Text(stringResource(actionRes)) }
-        }
-    }
-}
+private fun Banner(textRes: Int, actionRes: Int, onAction: () -> Unit) =
+    Strip(stringResource(textRes), MaterialTheme.colorScheme.errorContainer, action = stringResource(actionRes), onAction = onAction)
 
 @SuppressLint("MissingPermission") // gated on locationGranted by the caller
 private fun requestLocationUpdates(

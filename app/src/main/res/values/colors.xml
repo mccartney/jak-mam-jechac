@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Map controls drawn outside Compose (the compass), as Look.kt's surfaceContainerHigh / primary / outline. -->
+    <color name="map_control">#E6E8EA</color>
+    <color name="map_control_on">#24292E</color>
+    <color name="map_control_dim">#71787E</color>
 </resources>
