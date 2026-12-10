@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -137,6 +138,10 @@ private const val PUCK_ANIMATION_FPS = 10
 private const val MAP_MAX_FPS = 30
 private const val ROUTE_SOURCE_ID = "route"
 private const val ROUTE_LAYER_ID = "route-line"
+private const val PASSED_SOURCE_ID = "route-passed"
+private const val PASSED_LAYER_ID = "route-passed-line"
+private const val LATER_SOURCE_ID = "route-later"
+private const val LATER_LAYER_ID = "route-later-line"
 private const val TAIL_SOURCE_ID = "route-tail"
 private const val TAIL_LAYER_ID = "route-tail-line"
 private const val STOPS_SOURCE_ID = "stops"
@@ -148,12 +153,21 @@ private const val PREVIEW_LAYER_ID = "route-preview-line"
 // past it where the next trip starts. Not red: red reads as an alert, and red-vs-green is the
 // pair colour-blind drivers confuse; not blue: the location puck is blue. The upcoming trip,
 // previewed at the seam, is a muted dashed grey, drawn beneath the violet so the active run
-// always reads on top. The deep violet barely shows on the near-black dark basemap, so dark
-// mode uses a lighter one.
+// always reads on top. Only the way to the next stop is solid violet: what's been driven fades
+// to faint, and what comes after the next stop to half-faint, both beneath the solid line — so at
+// a turn-around or loop (331 into Osmańska-DHL and back) the road to take *now* is the one that
+// stands out. The deep violet barely shows on the near-black dark basemap, so dark mode uses a
+// lighter one.
 private const val ROUTE_COLOR = "#6A1B9A"
 private const val ROUTE_COLOR_DARK = "#C27CFF"
 private const val TERMINUS_GREEN = "#1B8A3A"
 private const val PREVIEW_GREY = "#9AA0A6"
+// The faded parts are solid colours, the route colour mixed into the (muted) basemap background by
+// this share — not see-through: an out-and-back drawn twice over itself would stack up nearly solid.
+private const val PASSED_SHADE = 0.3f
+private const val LATER_SHADE = 0.55f
+private const val MAP_BG = "#F5F4F2"
+private const val MAP_BG_DARK = "#272726"
 
 // DEBUG: on-device GPS-spoofing apps won't reach our fused LocationEngine (see the
 // gps-spoofing memory), so we can feed a looping fake track instead of the real engine —
@@ -252,8 +266,9 @@ private fun walk(pts: List<LatLng>, step: Double): List<DoubleArray> {
     return out
 }
 
-// Empty geometry for a leg with no drawable shape (e.g. a depot move) — keeps source ids stable.
-private const val EMPTY_LINE = """{"type":"Feature","geometry":{"type":"LineString","coordinates":[]}}"""
+// Nothing to draw (e.g. a depot move with no shape) — keeps source ids stable. Not an empty
+// LineString: MapLibre rejects that, and a source that starts out rejected stays blank even
+// after it is given real data later.
 private const val EMPTY_FC = """{"type":"FeatureCollection","features":[]}"""
 
 /**
@@ -287,6 +302,12 @@ fun MapScreen(
     // Read once: a dark-mode switch recreates the activity (and so this map) with the new value.
     val dark = isSystemInDarkTheme()
     val routeColor = Color.parseColor(if (dark) ROUTE_COLOR_DARK else ROUTE_COLOR)
+    val mapBg = Color.parseColor(if (dark) MAP_BG_DARK else MAP_BG)
+    val shades = RouteShades(
+        routeColor,
+        passed = ColorUtils.blendARGB(mapBg, routeColor, PASSED_SHADE),
+        later = ColorUtils.blendARGB(mapBg, routeColor, LATER_SHADE),
+    )
 
     // Drivers navigate by glancing at the map — keep the screen awake while it's shown.
     val view = LocalView.current
@@ -482,7 +503,7 @@ fun MapScreen(
     LaunchedEffect(ready, leg) {
         val (map, style) = ready ?: return@LaunchedEffect
         val current = leg ?: return@LaunchedEffect
-        setRoute(style, current, routeColor)
+        setRoute(style, current, shades)
         // No GPS yet → show the whole route line so the driver sees where the run goes. Once a
         // fix lands, the location callback below zooms into position and this stops applying.
         if (!hasFix && mapView.width > 0 && mapView.height > 0) {
@@ -525,6 +546,7 @@ fun MapScreen(
         // The framing only changes when we cross a stop, so keep the camera still
         // while travelling between the same pair (and it doesn't fight GPS jitter).
         var lastSegment = -1
+        var drawnArc = Double.NaN   // where the driven/ahead split was last drawn
         val callback = object : LocationEngineCallback<LocationEngineResult> {
             override fun onSuccess(result: LocationEngineResult) {
                 val location = result.lastLocation ?: return
@@ -559,6 +581,12 @@ fun MapScreen(
                 // spares a second full-path projection. The nearest point of the whole trip can't
                 // tell the passes apart; it's only the off-route fallback.
                 val arc = legArc ?: framing.arcOf(location.latitude, location.longitude)
+                // Solid only to the next stop. Only from the cursor: off route, the nearest point can
+                // land on the wrong pass of an out-and-back, so the split just holds.
+                if (legArc != null && !(Math.abs(legArc - drawnArc) < 1.0)) {
+                    drawnArc = legArc
+                    showProgress(style, framing, legArc)
+                }
                 nextStop = framing.stopAhead(arc)?.let(current.stops::getOrNull)?.let { stop ->
                     val due = stop.minute?.let { selection.date.atStartOfDay().plusMinutes(it.toLong()) }
                     NextStop(stop.name, stop.post, stop.onRequest, due)
@@ -736,19 +764,27 @@ private fun lineStringGeoJson(points: List<LatLng>): String {
     return """{"type":"Feature","geometry":{"type":"LineString","coordinates":[$coords]}}"""
 }
 
+/** The route colour, and its faded shades for the stretch driven already and the one after the next stop. */
+private class RouteShades(val route: Int, val passed: Int, val later: Int)
+
 /** Adds the route + tail + stop layers the first time, then just swaps their data on later legs. */
-private fun setRoute(style: Style, leg: Leg, color: Int) {
-    val route = leg.routeGeoJson ?: EMPTY_LINE
-    val tail = leg.tailGeoJson ?: EMPTY_LINE
+private fun setRoute(style: Style, leg: Leg, shades: RouteShades) {
+    val color = shades.route
+    val route = leg.routeGeoJson ?: EMPTY_FC
+    val tail = leg.tailGeoJson ?: EMPTY_FC
     val stops = leg.stopsGeoJson ?: EMPTY_FC
     val existing = style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)
     if (existing == null) {
-        addRoutePreview(style, EMPTY_LINE)   // beneath the route line, so the active run reads on top
+        addRoutePreview(style, EMPTY_FC)     // beneath the route line, so the active run reads on top
+        addFadedRoute(style, PASSED_SOURCE_ID, PASSED_LAYER_ID, shades.passed)   // likewise beneath,
+        addFadedRoute(style, LATER_SOURCE_ID, LATER_LAYER_ID, shades.later)      // nearer ahead on top
         addRouteShape(style, route, color)
         addRouteTail(style, tail)   // above the route line, below the stops
         addRouteStops(style, stops, color)
     } else {
         existing.setGeoJson(route)
+        style.getSourceAs<GeoJsonSource>(PASSED_SOURCE_ID)?.setGeoJson(EMPTY_FC)
+        style.getSourceAs<GeoJsonSource>(LATER_SOURCE_ID)?.setGeoJson(EMPTY_FC)
         style.getSourceAs<GeoJsonSource>(TAIL_SOURCE_ID)?.setGeoJson(tail)
         style.getSourceAs<GeoJsonSource>(STOPS_SOURCE_ID)?.setGeoJson(stops)
     }
@@ -759,8 +795,34 @@ private fun setRoute(style: Style, leg: Leg, color: Int) {
  * cursor is near the seam), or clears it when [previewTrip] is null.
  */
 private fun updatePreview(style: Style, plan: RoutePlan, previewTrip: Int?) {
-    val geo = previewTrip?.let { plan.legs.getOrNull(it)?.routeGeoJson } ?: EMPTY_LINE
+    val geo = previewTrip?.let { plan.legs.getOrNull(it)?.routeGeoJson } ?: EMPTY_FC
     style.getSourceAs<GeoJsonSource>(PREVIEW_SOURCE_ID)?.setGeoJson(geo)
+}
+
+/**
+ * Splits the active run at the bus ([arc]) and at the next stop: driven so far goes faint, the
+ * way to the next stop stays solid, and the rest of the run after it goes half-faint.
+ */
+private fun showProgress(style: Style, framing: RouteFraming, arc: Double) {
+    val next = framing.nextStopArc(arc)
+    fun set(id: String, from: Double, to: Double) =
+        style.getSourceAs<GeoJsonSource>(id)?.setGeoJson(lineStringGeoJson(framing.slice(from, to)))
+    set(PASSED_SOURCE_ID, 0.0, arc)
+    set(ROUTE_SOURCE_ID, arc, next)
+    set(LATER_SOURCE_ID, next, Double.MAX_VALUE)
+}
+
+/** A faded copy of the route line, for the parts of the run that aren't the way to go now. */
+private fun addFadedRoute(style: Style, sourceId: String, layerId: String, color: Int) {
+    style.addSource(GeoJsonSource(sourceId, EMPTY_FC))
+    style.addLayer(
+        LineLayer(layerId, sourceId).withProperties(
+            PropertyFactory.lineColor(color),
+            PropertyFactory.lineWidth(6f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ),
+    )
 }
 
 /** Draws the upcoming trip faintly (dashed grey), as a heads-up at the terminus seam. */

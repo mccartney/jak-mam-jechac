@@ -225,4 +225,24 @@ class RouteFramingTest {
             return if (d > 180.0) 360.0 - d else d
         }
     }
+
+    @Test
+    fun `slice cuts the path exactly at both ends, and consecutive slices meet`() {
+        val a = framing.slice(0.0, 1_000.0)
+        val b = framing.slice(1_000.0, 2_500.0)
+        assertEquals(a.last(), b.first())
+        assertEquals(1_000.0, framing.arcOf(b.first().latitude, b.first().longitude), 1.0)
+        assertEquals(2_500.0, framing.arcOf(b.last().latitude, b.last().longitude), 1.0)
+        // Past the end clamps to the path's last point.
+        val end = framing.slice(0.0, Double.MAX_VALUE).last()
+        assertEquals(end, framing.slice(Double.MAX_VALUE, Double.MAX_VALUE).first())
+    }
+
+    @Test
+    fun `nextStopArc is the arc of the stop ahead`() {
+        val arc = framing.nextStopArc(1_000.0)
+        assertTrue(arc > 1_000.0)
+        assertEquals(arc, framing.nextStopArc(arc - 0.5))     // still approaching it
+        assertTrue(framing.nextStopArc(arc + 0.5) > arc)       // once past, the following one
+    }
 }

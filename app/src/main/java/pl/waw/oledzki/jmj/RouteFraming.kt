@@ -165,6 +165,27 @@ class RouteFraming private constructor(
         return if (tail.size >= 2) tail else emptyList()
     }
 
+    /** Metres along the path to the stop ahead of [arc] (as [stopAhead]), or the path's end past the last. */
+    fun nextStopArc(arc: Double): Double = stopArc.firstOrNull { it > arc } ?: cum.last()
+
+    /** The stretch of path between [from] and [to] metres along it, cut exactly at both ends. */
+    fun slice(from: Double, to: Double): List<LatLng> {
+        val lo = from.coerceIn(0.0, cum.last()); val hi = to.coerceIn(lo, cum.last())
+        val out = arrayListOf(pointAt(lo))
+        for (i in path.indices) if (cum[i] > lo && cum[i] < hi) out += toLatLng(path[i])
+        out += pointAt(hi)
+        return out
+    }
+
+    /** The point [arc] metres along the path (clamped to its ends). */
+    private fun pointAt(arc: Double): LatLng {
+        val i = cum.indexOfFirst { it >= arc }
+        if (i <= 0) return toLatLng(if (i == 0) path.first() else path.last())
+        val t = (arc - cum[i - 1]) / (cum[i] - cum[i - 1])
+        val a = path[i - 1]; val b = path[i]
+        return toLatLng(doubleArrayOf(a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+    }
+
     private fun toLatLng(p: DoubleArray) = LatLng(
         ref.latitude + p[1] / M_PER_DEG_LAT,
         ref.longitude + p[0] / (M_PER_DEG_LAT * cos(Math.toRadians(ref.latitude))),
