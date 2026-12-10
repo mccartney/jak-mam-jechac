@@ -11,13 +11,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -26,24 +24,18 @@ import androidx.compose.material3.LeadingIconTab
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,7 +59,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            JmjTheme {
                 Scaffold(Modifier.fillMaxSize(), contentWindowInsets = WindowInsets.safeDrawing) { padding ->
                     // Saveable, so a rotation or the system killing the app mid-route doesn't
                     // drop the driver back on the first tab with the duty and run forgotten.
@@ -125,6 +117,7 @@ class MainActivity : ComponentActivity() {
                                             dest = d
                                         },
                                         text = { Text(label) },
+                                        unselectedContentColor = MaterialTheme.colorScheme.outline,
                                         icon = { Icon(painterResource(d.iconRes), contentDescription = null) },
                                     )
                                 }
@@ -179,29 +172,19 @@ internal fun dayName(date: LocalDate): String = when (ChronoUnit.DAYS.between(Lo
     else -> date.dayOfWeek.getDisplayName(TextStyle.FULL_STANDALONE, Locale.forLanguageTag("pl")).replaceFirstChar { it.uppercase() }
 }
 
-/** An orange "Jutro (2026-12-10)" under the tabs, so a duty looked up ahead isn't taken for today's. */
+/** A yellow "Jutro (2026-12-10)" under the tabs, so a duty looked up ahead isn't taken for today's. */
 @Composable
 private fun OtherDayBar(date: LocalDate) {
     otherDay(date) ?: return
-    val name = dayName(date)
-    val dark = isSystemInDarkTheme()
-    Surface(
-        color = if (dark) ComposeColor(0xFF8A4B00) else ComposeColor(0xFFFFB74D),
-        contentColor = if (dark) ComposeColor(0xFFFFDCBE) else ComposeColor(0xFF3A1D00),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text("$name ($date)", Modifier.padding(vertical = 6.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-    }
+    Strip("${dayName(date)} ($date)", MaterialTheme.colorScheme.secondaryContainer, bold = true)
 }
 
 @Composable
 private fun Hint(textRes: Int) {
-    Column(
-        Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Image(painterResource(R.drawable.ic_logo), contentDescription = null, Modifier.width(140.dp))
-        Text(stringResource(textRes), style = MaterialTheme.typography.bodyLarge)
+    Centered {
+        Column(verticalArrangement = Arrangement.spacedBy(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(R.drawable.ic_logo), contentDescription = null, Modifier.width(140.dp))
+            CenteredText(stringResource(textRes))
+        }
     }
 }

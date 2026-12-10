@@ -5,28 +5,16 @@ package pl.waw.oledzki.jmj
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.ktx.AppUpdateResult
@@ -74,13 +62,5 @@ fun UpdateBanner(checks: Int) {
 private fun Int.isDownloading() = this == InstallStatus.PENDING || this == InstallStatus.DOWNLOADING
 
 @Composable
-private fun Strip(textRes: Int, actionRes: Int? = null, onAction: () -> Unit = {}) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-        // Fixed 48dp (TextButton's touch target) and single-line texts, so the strip keeps one height with or
-        // without a button, even with an enlarged system font where the button would squeeze the text into two lines.
-        Row(Modifier.padding(start = 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(textRes), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (actionRes != null) TextButton(onClick = onAction) { Text(stringResource(actionRes), maxLines = 1) }
-        }
-    }
-}
+private fun Strip(textRes: Int, actionRes: Int? = null, onAction: () -> Unit = {}) =
+    Strip(stringResource(textRes), action = actionRes?.let { stringResource(it) }, onAction = onAction)

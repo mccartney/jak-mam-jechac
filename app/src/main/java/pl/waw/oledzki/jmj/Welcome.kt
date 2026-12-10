@@ -3,6 +3,7 @@
 
 package pl.waw.oledzki.jmj
 
+import androidx.compose.ui.text.style.TextDecoration
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -10,20 +11,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +58,7 @@ fun WelcomeGate(content: @Composable () -> Unit) {
 @Composable
 private fun WelcomeScreen(onDone: () -> Unit) {
     val uri = LocalUriHandler.current
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
+    Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -68,28 +67,27 @@ private fun WelcomeScreen(onDone: () -> Unit) {
                 painterResource(R.drawable.ic_logo), contentDescription = null,
                 Modifier.width(140.dp).align(Alignment.CenterHorizontally),
             )
-            Text(stringResource(R.string.welcome_intro), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.welcome_intro))
             Text(stringResource(R.string.welcome_how), style = MaterialTheme.typography.titleMedium)
             Step(R.drawable.ic_tab_badge, R.string.tab_sluzba, R.string.welcome_step_sluzba)
             Step(R.drawable.ic_tab_route, R.string.tab_kurs, R.string.welcome_step_kurs)
             Step(R.drawable.ic_tab_navigation, R.string.tab_mapa, R.string.welcome_step_mapa)
-            Text(stringResource(R.string.welcome_once), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.welcome_once))
             Text(
                 stringResource(R.string.welcome_about),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
             )
             Text(
                 CONTACT_EMAIL,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
+                textDecoration = TextDecoration.Underline,
                 // No mail app installed makes openUri throw; the address stays readable anyway.
                 modifier = Modifier.clickable { runCatching { uri.openUri("mailto:$CONTACT_EMAIL") } },
             )
         }
-        Button(onClick = onDone, Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            Text(stringResource(R.string.welcome_start))
-        }
+        BigButton(stringResource(R.string.welcome_start), Modifier.padding(top = 16.dp), onClick = onDone)
     }
 }
 
@@ -99,8 +97,8 @@ private fun Step(iconRes: Int, titleRes: Int, textRes: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Icon(painterResource(iconRes), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Column {
-            Text(stringResource(titleRes), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(textRes), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(textRes))
         }
     }
 }

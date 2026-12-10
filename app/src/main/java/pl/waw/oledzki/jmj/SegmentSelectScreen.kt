@@ -3,10 +3,9 @@
 
 package pl.waw.oledzki.jmj
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,23 +14,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -105,9 +102,9 @@ fun SegmentSelectScreen(
     val trips = chain
     when {
         loading -> Centered(modifier) { CircularProgressIndicator() }
-        failed -> Centered(modifier) { Text(stringResource(R.string.segment_error)) }
-        d != null && trips == null -> Centered(modifier) { Text(stringResource(R.string.segment_no_date)) }
-        d == null || trips.isNullOrEmpty() -> Centered(modifier) { Text(stringResource(R.string.segment_empty)) }
+        failed -> Centered(modifier) { CenteredText(stringResource(R.string.segment_error)) }
+        d != null && trips == null -> Centered(modifier) { CenteredText(stringResource(R.string.segment_no_date)) }
+        d == null || trips.isNullOrEmpty() -> Centered(modifier) { CenteredText(stringResource(R.string.segment_empty)) }
         else -> {
             // A shift that can't be laid onto the day (no shifts at hand, or not this timetable) shows the whole duty.
             val piece = shifts.firstOrNull { it.letter == selection.shift } ?: wholeDuty(trips)
@@ -140,8 +137,8 @@ private fun SegmentList(
     // One scrolling list, so an expanded summary never squeezes the runs: the duty, its summary, then the runs.
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(CardGap),
     ) {
         item("duty") {
             val shift = when {
@@ -151,9 +148,9 @@ private fun SegmentList(
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    listOfNotNull("${selection.line} / ${selection.brigade}", shift, selection.date.toString()).joinToString(" · "),
+                    listOfNotNull("${selection.line}/${selection.brigade}", shift, "${dayName(selection.date)} (${selection.date})").joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = muted,
                 )
                 if (selection.shift != null && piece.letter == null) Text(
                     stringResource(R.string.segment_shift_unmatched, selection.shift),
@@ -168,7 +165,7 @@ private fun SegmentList(
                 expandedByDefault = selection.date != LocalDate.now())
         }
         item("title") {
-            Text(stringResource(R.string.select_segment), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp))
+            SectionTitle(stringResource(R.string.select_segment))
         }
         trips.forEachIndexed { i, trip ->
             if (i > 0) breakMinutes(trips[i - 1], trip)?.let { min ->
@@ -206,14 +203,12 @@ private fun SegmentRow(
         otherLine != null -> stringResource(R.string.segment_other_line, otherLine)
         else -> null
     }
+    // The run in progress in yellow, like the selected chips on the duty tab: "this one".
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isNow) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        colors = if (isNow) CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors(),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             // Tag and "teraz" ride on the time row's right side rather than a line of their own.
             Row(
                 Modifier.fillMaxWidth(),
@@ -222,22 +217,17 @@ private fun SegmentRow(
             ) {
                 Text(
                     buildAnnotatedString { appendTime(trip.departure); append(" – "); appendTime(trip.arrival) },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
                 if (tag != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (trip.isPullOut || trip.isPullIn) Icon(Depot, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text(
-                        tag,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text(tag, style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
                 if (isNow) Text(
                     stringResource(R.string.segment_now),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
                 )
             }
             // Destination always on its own line, led by a drawn arrow: the "→" glyph sits at a
@@ -277,10 +267,10 @@ private fun BreakRow(from: String?, to: String?, minutes: Int) {
     }
 }
 
-/** Background and content colour of a break. Green: a break is good news. The M3 baseline scheme has no green role, hence fixed shades. */
+/** Background and content colour of a break: the theme's green (tertiary), as a break is good news. */
 @Composable
 internal fun breakColors(): Pair<Color, Color> =
-    if (isSystemInDarkTheme()) Color(0xFF1E4D2B) to Color(0xFFC8EBD1) else Color(0xFFEAF5EC) to Color(0xFF2E5E3A)
+    MaterialTheme.colorScheme.run { tertiaryContainer to onTertiaryContainer }
 
 /**
  * Minutes between [prev] reaching its last stop and [next] leaving its first, or null when it's
@@ -297,11 +287,6 @@ private fun AnnotatedString.Builder.appendTime(hhmm: String?) {
     val (clock, days) = hhmm?.let(::clockTime) ?: ("--:--" to 0)
     append(clock)
     if (days > 0) withStyle(SpanStyle(fontSize = 0.6.em, baselineShift = BaselineShift.Superscript)) { append("+$days") }
-}
-
-@Composable
-private fun Centered(modifier: Modifier, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
 
 /**

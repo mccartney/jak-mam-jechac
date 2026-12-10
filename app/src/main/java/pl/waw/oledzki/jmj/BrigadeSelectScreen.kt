@@ -3,6 +3,8 @@
 
 package pl.waw.oledzki.jmj
 
+import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.RowScope
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -24,10 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
@@ -45,15 +42,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -63,7 +60,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.catch
@@ -171,10 +167,10 @@ fun BrigadeSelectScreen(
         ) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(ScreenPadding),
+                verticalArrangement = Arrangement.spacedBy(CardGap),
             ) {
-                item("date") { DateField(date, day) { showPicker = true } }
+                item("date") { DateCard(date, day) { showPicker = true } }
 
                 when {
                     loaded == null && !failed -> item("loading") {
@@ -183,7 +179,9 @@ fun BrigadeSelectScreen(
                         }
                     }
                     loaded == null -> item("error") {
-                        Text(stringResource(R.string.lines_error))
+                        Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                            CenteredText(stringResource(R.string.lines_error))
+                        }
                     }
                     selected == null -> {
                         item("search") {
@@ -195,11 +193,11 @@ fun BrigadeSelectScreen(
                                 onValueChange = { query = it },
                                 placeholder = { Text(stringResource(R.string.line_search_hint)) },
                                 singleLine = true,
-                                leadingIcon = { Icon(Icons.Default.Search, null) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
                                 trailingIcon = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                                            Icon(Icons.Default.Clear, stringResource(R.string.clear_search))
+                                            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
                                         }
                                         TextButton(onClick = { numpad = !numpad }) { Text(if (numpad) "123" else "ABC") }
                                     }
@@ -244,7 +242,7 @@ fun BrigadeSelectScreen(
         // list and muted, so they're always there but don't compete with the form.
         TextButton(
             onClick = { showAttributions = true },
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            colors = ButtonDefaults.textButtonColors(contentColor = muted),
             modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
             Icon(painterResource(R.drawable.ic_info), contentDescription = null, Modifier.size(16.dp))
@@ -295,39 +293,48 @@ private fun feedDates(index: BrigadeIndex?): SelectableDates {
 }
 
 /**
- * Read-only date field, with the date's day-type (the feed's, else the weekday rule) as a static suffix.
- * The date reads "Dziś (2026-12-09)", "Jutro (2026-12-10)"…, one other than today's in bold, like the bar the other tabs show.
- * The overlay box opens the picker (a click is otherwise swallowed).
+ * The date as a [ChoiceCard]: "Dziś", "Jutro", "Środa"… then the date and its day-type (the feed's, else the
+ * weekday rule). A date other than today's is yellow, like the bar the other tabs show then.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(date: LocalDate, day: String, onClick: () -> Unit) {
-    Box {
-        OutlinedTextField(
-            value = "${dayName(date)} ($date)",
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(stringResource(R.string.select_date)) },
-            suffix = { Text(day) },
-            textStyle = if (otherDay(date) != null) LocalTextStyle.current.copy(fontWeight = FontWeight.Bold) else LocalTextStyle.current,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Box(Modifier.matchParentSize().clickable(onClick = onClick))
+private fun DateCard(date: LocalDate, day: String, onClick: () -> Unit) =
+    ChoiceCard(stringResource(R.string.select_date), otherDay(date) != null, onClick) {
+        Text(dayName(date), style = MaterialTheme.typography.titleLarge)
+        Text("$date · $day", Modifier.weight(1f))
+    }
+
+/**
+ * A choice already made on this tab (the date, the line): its label, the value big with what it means
+ * beside it, and "zmień". Tapping anywhere changes it. [highlight]: yellow, for "not the usual" (another day).
+ */
+@Composable
+private fun ChoiceCard(label: String, highlight: Boolean, onClick: () -> Unit, value: @Composable RowScope.() -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = if (highlight) CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors(),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, content = value)
+            }
+            Text(stringResource(R.string.change_line), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
 @Composable
 private fun LineRow(info: LineInfo, hit: LineMatch?, onClick: () -> Unit) {
     // A faint tint behind the matched letters.
-    val style = SpanStyle(background = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+    val style = SpanStyle(background = MaterialTheme.colorScheme.secondaryContainer)
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(highlight(info.line, listOfNotNull(hit?.line), style), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(highlight(info.name, hit?.name.orEmpty(), style), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(highlight(info.line, listOfNotNull(hit?.line), style), style = MaterialTheme.typography.titleLarge)
+            Text(highlight(info.name, hit?.name.orEmpty(), style), Modifier.weight(1f))
         }
     }
 }
@@ -345,27 +352,16 @@ private fun LazyListScope.brigadeItems(
 ) {
     val brigades = info.brigades(day).sortedWith(brigadeOrder)
     item("chosen") {
-        Card(Modifier.fillMaxWidth().clickable(onClick = onChangeLine)) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(info.line, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(info.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text(
-                    stringResource(R.string.change_line),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+        ChoiceCard(stringResource(R.string.select_line), highlight = false, onChangeLine) {
+            Text(info.line, style = MaterialTheme.typography.titleLarge)
+            Text(info.name, Modifier.weight(1f))
         }
     }
     item("brigades") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.select_brigade), style = MaterialTheme.typography.titleMedium)
+            SectionTitle(stringResource(R.string.select_brigade))
             if (brigades.isEmpty()) {
-                Text(stringResource(R.string.no_brigades), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.no_brigades), color = muted)
             } else {
                 // 48dp chips fill the touch target FilterChip reserves anyway, so rows don't
                 // carry invisible padding on top of the gap.
@@ -378,7 +374,7 @@ private fun LazyListScope.brigadeItems(
                         FilterChip(
                             selected = b == brigade,
                             onClick = { onBrigade(b) },
-                            label = { Text(b, style = MaterialTheme.typography.titleMedium) },
+                            label = { Text(b, style = MaterialTheme.typography.titleLarge) },
                             modifier = Modifier.height(48.dp),
                         )
                     }
@@ -388,11 +384,7 @@ private fun LazyListScope.brigadeItems(
     }
     if (shiftRow != null && brigade in brigades) item("shifts") { shiftRow() }
     item("confirm") {
-        Button(
-            onClick = onConfirm,
-            enabled = brigade in brigades,
-            modifier = Modifier.fillMaxWidth().height(80.dp),
-        ) { Text(stringResource(R.string.select_confirm), style = MaterialTheme.typography.headlineMedium) }
+        BigButton(stringResource(R.string.select_confirm), Modifier.padding(top = 8.dp), enabled = brigade in brigades, onClick = onConfirm)
     }
 }
 
@@ -405,10 +397,10 @@ private fun LazyListScope.brigadeItems(
 @Composable
 private fun ShiftRow(offered: List<String>, chosen: String?, checking: Boolean, likely: Boolean, onShift: (String?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.select_shift), style = MaterialTheme.typography.titleMedium)
+        SectionTitle(stringResource(R.string.select_shift))
         when {
             checking -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            offered.isEmpty() -> Text(stringResource(R.string.shift_unmatched), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            offered.isEmpty() -> Text(stringResource(R.string.shift_unmatched), color = muted)
             else -> {
                 FlowRow(
                     Modifier.fillMaxWidth(),
@@ -419,16 +411,12 @@ private fun ShiftRow(offered: List<String>, chosen: String?, checking: Boolean, 
                         FilterChip(
                             selected = s == chosen,
                             onClick = { onShift(s) },
-                            label = { Text(s ?: stringResource(R.string.shift_whole), style = MaterialTheme.typography.titleMedium) },
+                            label = { Text(s ?: stringResource(R.string.shift_whole), style = MaterialTheme.typography.titleLarge) },
                             modifier = Modifier.height(48.dp),
                         )
                     }
                 }
-                if (likely) Text(
-                    stringResource(R.string.shift_likely),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (likely) Text(stringResource(R.string.shift_likely), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
         }
     }
