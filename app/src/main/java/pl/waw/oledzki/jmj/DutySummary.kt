@@ -372,20 +372,20 @@ private fun ItemText(item: Line.Item, modifier: Modifier) = Row(modifier) {
 }
 
 /**
- * The piece's day as a bar from start to end: each run a block (depot runs lighter), layovers left
- * empty to scale but always visible, so the runs can be counted and a dodatek's midday gap or a
+ * The piece's day as a bar from start to end: each run a block (depot runs lighter), layovers in the
+ * break green to scale and always visible, so the runs can be counted and a dodatek's midday gap or a
  * long layover stands out at a glance. [marks]: the handovers between shifts.
  */
 @Composable
 private fun DayBar(piece: DutyPiece, marks: List<String>) {
     val work = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.surface
     val mark = MaterialTheme.colorScheme.error
+    val pause = breakColors().first         // the gaps are breaks, coloured as in the list below
     val start = hhmmToMinutes(piece.start)
     val total = (hhmmToMinutes(piece.end) - start).coerceAtLeast(1).toFloat()
     Canvas(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))) {
         fun x(hhmm: String) = (hhmmToMinutes(hhmm) - start) / total * size.width
-        drawRect(track)
+        drawRect(pause)
         val half = 1.dp.toPx()                  // a 1-min turnaround still shows as a 2 dp gap
         piece.trips.forEach { t ->
             val a = x(t.departure ?: return@forEach) + half
