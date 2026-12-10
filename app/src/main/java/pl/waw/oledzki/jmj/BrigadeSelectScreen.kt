@@ -11,8 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -340,7 +340,6 @@ private fun LineRow(info: LineInfo, hit: LineMatch?, onClick: () -> Unit) {
 }
 
 /** Chosen line (tap to change), the day's brigades as chips, then the confirm button. */
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.brigadeItems(
     info: LineInfo,
     day: String,
@@ -363,22 +362,7 @@ private fun LazyListScope.brigadeItems(
             if (brigades.isEmpty()) {
                 Text(stringResource(R.string.no_brigades), color = muted)
             } else {
-                // 48dp chips fill the touch target FilterChip reserves anyway, so rows don't
-                // carry invisible padding on top of the gap.
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    brigades.forEach { b ->
-                        FilterChip(
-                            selected = b == brigade,
-                            onClick = { onBrigade(b) },
-                            label = { Text(b, style = MaterialTheme.typography.titleLarge) },
-                            modifier = Modifier.height(48.dp),
-                        )
-                    }
-                }
+                ChipGrid(brigades, columns = null, selected = { it == brigade }, onClick = onBrigade) { Text(it, maxLines = 1) }
             }
         }
     }
@@ -393,7 +377,6 @@ private fun LazyListScope.brigadeItems(
  * one confirms. While the shifts are being checked against the timetable, a spinner; if they
  * don't line up, a note instead. [likely]: taken from the last same-day-type date, so marked.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShiftRow(offered: List<String>, chosen: String?, checking: Boolean, likely: Boolean, onShift: (String?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -402,25 +385,54 @@ private fun ShiftRow(offered: List<String>, chosen: String?, checking: Boolean, 
             checking -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             offered.isEmpty() -> Text(stringResource(R.string.shift_unmatched), color = muted)
             else -> {
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    (listOf(null) + offered).forEach { s ->
-                        FilterChip(
-                            selected = s == chosen,
-                            onClick = { onShift(s) },
-                            label = { Text(s ?: stringResource(R.string.shift_whole), style = MaterialTheme.typography.titleLarge) },
-                            modifier = Modifier.height(48.dp),
-                        )
-                    }
+                // All in one row: "Całość" and a few letters.
+                val shifts = listOf(null) + offered
+                ChipGrid(shifts, columns = shifts.size, selected = { it == chosen }, onClick = onShift) {
+                    Text(it ?: stringResource(R.string.shift_whole), maxLines = 1)
                 }
                 if (likely) Text(stringResource(R.string.shift_likely), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
         }
     }
 }
+
+/**
+ * Chips in equal columns across the full width, so their edges line up with the cards and the button
+ * above and below: [columns] of them, or (null) as many as fit at [CHIP_MIN_WIDTH]. 48dp tall, filling
+ * the touch target FilterChip reserves anyway, with the label centred at the value level.
+ */
+@Composable
+private fun <T> ChipGrid(
+    items: List<T>,
+    columns: Int?,
+    selected: (T) -> Boolean,
+    onClick: (T) -> Unit,
+    label: @Composable (T) -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val n = columns ?: ((maxWidth + CardGap) / (CHIP_MIN_WIDTH + CardGap)).toInt().coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
+        items.chunked(n).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+                row.forEach { item ->
+                    FilterChip(
+                        selected = selected(item),
+                        onClick = { onClick(item) },
+                        label = {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                ProvideTextStyle(MaterialTheme.typography.titleLarge) { label(item) }
+                            }
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    )
+                }
+                repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** A brigade chip's narrowest: room for "745" at the value level. */
+private val CHIP_MIN_WIDTH = 64.dp
 
 // Lines and brigades: real numbers first in numeric order (1, 2, … 10, …), then any
 // alphanumeric ids (e.g. "M1", zero-padded depot brigades) after, alphabetically.
