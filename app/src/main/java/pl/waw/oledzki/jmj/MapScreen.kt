@@ -106,7 +106,7 @@ private val WARSAW = LatLng(52.2297, 21.0122)
 // Style layers we strip after load to keep the driver's street view readable:
 //  • rail-in-tunnel (no depth filter) clutters underground stations like Dw. Centralny;
 //  • building-3d is a fill-extrusion that renders in a depth pass painting over our flat
-//    ground-level route line, so the red line can vanish "under" a building (again, Dw.
+//    ground-level route line, so the route line can vanish "under" a building (again, Dw.
 //    Centralny). Dropping the extrusion leaves the flat `building` footprint — which sits
 //    below the route — for context.
 // The list holds both styles' ids (Liberty's, then colorful-dark's tunnel rail — it has no 3D buildings);
@@ -148,12 +148,14 @@ private const val STOPS_LAYER_ID = "stops-circles"
 private const val PREVIEW_SOURCE_ID = "route-preview"
 private const val PREVIEW_LAYER_ID = "route-preview-line"
 
-// Red for the run itself; green marks the terminus — the final stop and the bit of shape
-// past it where the next trip starts. The upcoming trip, previewed at the seam, is a muted
-// dashed grey, drawn beneath the red so the active run always reads on top. The deep red
-// barely shows on the near-black dark basemap, so dark mode uses a lighter one.
-private const val ROUTE_RED = "#B60000"
-private const val ROUTE_RED_DARK = "#FF5252"
+// Violet for the run itself; green marks the terminus — the final stop and the bit of shape
+// past it where the next trip starts. Not red: red reads as an alert, and red-vs-green is the
+// pair colour-blind drivers confuse; not blue: the location puck is blue. The upcoming trip,
+// previewed at the seam, is a muted dashed grey, drawn beneath the violet so the active run
+// always reads on top. The deep violet barely shows on the near-black dark basemap, so dark
+// mode uses a lighter one.
+private const val ROUTE_COLOR = "#6A1B9A"
+private const val ROUTE_COLOR_DARK = "#C27CFF"
 private const val TERMINUS_GREEN = "#1B8A3A"
 private const val PREVIEW_GREY = "#9AA0A6"
 
@@ -288,7 +290,7 @@ fun MapScreen(
     val context = LocalContext.current
     // Read once: a dark-mode switch recreates the activity (and so this map) with the new value.
     val dark = isSystemInDarkTheme()
-    val routeRed = Color.parseColor(if (dark) ROUTE_RED_DARK else ROUTE_RED)
+    val routeColor = Color.parseColor(if (dark) ROUTE_COLOR_DARK else ROUTE_COLOR)
 
     // Drivers navigate by glancing at the map — keep the screen awake while it's shown.
     val view = LocalView.current
@@ -479,8 +481,8 @@ fun MapScreen(
     LaunchedEffect(ready, leg) {
         val (map, style) = ready ?: return@LaunchedEffect
         val current = leg ?: return@LaunchedEffect
-        setRoute(style, current, routeRed)
-        // No GPS yet → show the whole red line so the driver sees where the run goes. Once a
+        setRoute(style, current, routeColor)
+        // No GPS yet → show the whole route line so the driver sees where the run goes. Once a
         // fix lands, the location callback below zooms into position and this stops applying.
         if (!hasFix && mapView.width > 0 && mapView.height > 0) {
             current.routeGeoJson?.let { routeBounds(it) }?.let { bounds ->
@@ -740,16 +742,16 @@ private fun lineStringGeoJson(points: List<LatLng>): String {
 }
 
 /** Adds the route + tail + stop layers the first time, then just swaps their data on later legs. */
-private fun setRoute(style: Style, leg: Leg, red: Int) {
+private fun setRoute(style: Style, leg: Leg, color: Int) {
     val route = leg.routeGeoJson ?: EMPTY_LINE
     val tail = leg.tailGeoJson ?: EMPTY_LINE
     val stops = leg.stopsGeoJson ?: EMPTY_FC
     val existing = style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)
     if (existing == null) {
         addRoutePreview(style, EMPTY_LINE)   // beneath the route line, so the active run reads on top
-        addRouteShape(style, route, red)
+        addRouteShape(style, route, color)
         addRouteTail(style, tail)   // above the route line, below the stops
-        addRouteStops(style, stops, red)
+        addRouteStops(style, stops, color)
     } else {
         existing.setGeoJson(route)
         style.getSourceAs<GeoJsonSource>(TAIL_SOURCE_ID)?.setGeoJson(tail)
@@ -782,11 +784,11 @@ private fun addRoutePreview(style: Style, geoJson: String) {
 }
 
 /** Draws the trip's shape as a line on the map. */
-private fun addRouteShape(style: Style, geoJson: String, red: Int) {
+private fun addRouteShape(style: Style, geoJson: String, color: Int) {
     style.addSource(GeoJsonSource(ROUTE_SOURCE_ID, geoJson))
     style.addLayer(
         LineLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
-            PropertyFactory.lineColor(red),
+            PropertyFactory.lineColor(color),
             PropertyFactory.lineWidth(6f),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -809,12 +811,12 @@ private fun addRouteTail(style: Style, geoJson: String) {
 
 /**
  * Marks each stop of the trip with a circle on top of the route line: fixed stops are a
- * solid red dot, request stops (`role:request`) a hollow white one with a red ring, and the
+ * solid route-coloured dot, request stops (`role:request`) a hollow white one with a route-coloured ring, and the
  * final stop (`role:final`) is painted the terminus colour.
  */
-private fun addRouteStops(style: Style, geoJson: String, routeRed: Int) {
+private fun addRouteStops(style: Style, geoJson: String, routeColor: Int) {
     val role = Expression.get("role")
-    val red = Expression.color(routeRed)
+    val route = Expression.color(routeColor)
     val white = Expression.color(Color.WHITE)
     style.addSource(GeoJsonSource(STOPS_SOURCE_ID, geoJson))
     style.addLayer(
@@ -822,13 +824,13 @@ private fun addRouteStops(style: Style, geoJson: String, routeRed: Int) {
             PropertyFactory.circleRadius(6f),
             PropertyFactory.circleColor(
                 Expression.match(
-                    role, red,
+                    role, route,
                     Expression.stop("final", Expression.color(Color.parseColor(TERMINUS_GREEN))),
                     Expression.stop("request", white),
                 ),
             ),
             PropertyFactory.circleStrokeColor(
-                Expression.match(role, white, Expression.stop("request", red)),
+                Expression.match(role, white, Expression.stop("request", route)),
             ),
             PropertyFactory.circleStrokeWidth(3f),
         ),
