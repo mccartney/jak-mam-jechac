@@ -3,6 +3,7 @@
 
 package pl.waw.oledzki.jmj
 
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import java.time.LocalDate
@@ -59,6 +62,60 @@ import java.time.temporal.ChronoUnit
 
 /** One emission of the line, worked out for the selection. */
 private class Loaded(val data: LineData, val day: List<Trip>?, val shifts: List<DutyPiece>, val likely: Boolean)
+
+private fun dutyFlow(context: Context, selection: BrigadeSelection): Flow<Loaded> =
+    // The cached line at once, then again if the background re-check brought a newer one.
+    lineFlow(context, selection.line).map { d ->
+        // null: the feed has no timetable on that date; empty: the brigade doesn't run then.
+        val day = d.brigadeDay(selection.date, selection.brigade)
+        // The shifts the duty tab just fetched: cached only, so this never waits on the network.
+        val dayType = d.resolveServiceId(selection.date)?.substringAfterLast(':')
+        val shiftDay = if (day.isNullOrEmpty() || dayType == null) null
+            else fetchShifts(context, selection.date, dayType, online = false)
+        val pieces = shiftDay?.let { dutyPieces(day!!, it.of(selection.line, selection.brigade)) }.orEmpty()
+        Loaded(d, day, pieces, shiftDay?.isLikely(selection.line, selection.brigade) == true && !pieces.atDepot)
+    }
+
+/** The picked shift; one that can't be laid onto the day (no shifts at hand, or not this timetable) is the whole duty. */
+private fun pickedPiece(selection: BrigadeSelection, trips: List<Trip>, shifts: List<DutyPiece>): DutyPiece =
+    shifts.firstOrNull { it.letter == selection.shift } ?: wholeDuty(trips)
+
+/**
+ * The map opened with no leg picked: picks the one in progress or the next up ([nowIndex]), as if tapped
+ * in the list, or shows [otherwise] while there is none (another date, or the duty is over).
+ */
+@Composable
+fun PickNowSegment(
+    selection: BrigadeSelection,
+    otherwise: @Composable () -> Unit,
+    onConfirm: (index: Int, legs: IntRange) -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var none by remember(selection) { mutableStateOf(false) }
+    var failed by remember(selection) { mutableStateOf(false) }
+    LaunchedEffect(selection, lifecycle) {
+        // Again on every return to the app: retries a failed load, and the clock has moved on (see SegmentList).
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            none = false; failed = false
+            // A cached copy without the date or the brigade may be an old one: wait for the re-check.
+            val loaded = dutyFlow(context, selection).catch { failed = true }.firstOrNull { !it.day.isNullOrEmpty() }
+            val piece = loaded?.day?.let { pickedPiece(selection, it, loaded.shifts) }
+            while (piece != null) {
+                val now = nowIndex(piece.trips, selection.date)
+                if (now != null) return@repeatOnLifecycle onConfirm(piece.legs.first + now, piece.legs)
+                none = true
+                delay(60_000)
+            }
+            none = true
+        }
+    }
+    when {
+        failed -> Centered { CenteredText(stringResource(R.string.segment_error)) }
+        none -> otherwise()
+        else -> Centered { CircularProgressIndicator() }
+    }
+}
 
 /**
  * Second step: the chosen brigade runs several legs across the day (depot pull-out,
@@ -83,17 +140,7 @@ fun SegmentSelectScreen(
 
     LaunchedEffect(selection) {
         loading = true; failed = false; shifts = emptyList()
-        // The cached line at once, then again if the background re-check brought a newer one.
-        lineFlow(context, selection.line).map { d ->
-            // null: the feed has no timetable on that date; empty: the brigade doesn't run then.
-            val day = d.brigadeDay(selection.date, selection.brigade)
-            // The shifts the duty tab just fetched: cached only, so this never waits on the network.
-            val dayType = d.resolveServiceId(selection.date)?.substringAfterLast(':')
-            val shiftDay = if (day.isNullOrEmpty() || dayType == null) null
-                else fetchShifts(context, selection.date, dayType, online = false)
-            val pieces = shiftDay?.let { dutyPieces(day!!, it.of(selection.line, selection.brigade)) }.orEmpty()
-            Loaded(d, day, pieces, shiftDay?.isLikely(selection.line, selection.brigade) == true && !pieces.atDepot)
-        }.catch {
+        dutyFlow(context, selection).catch {
             failed = true
         }.onCompletion {
             if (it == null) loading = false
@@ -112,8 +159,7 @@ fun SegmentSelectScreen(
         d != null && trips == null -> Centered(modifier) { CenteredText(stringResource(R.string.segment_no_date)) }
         d == null || trips.isNullOrEmpty() -> Centered(modifier) { CenteredText(stringResource(R.string.segment_empty)) }
         else -> {
-            // A shift that can't be laid onto the day (no shifts at hand, or not this timetable) shows the whole duty.
-            val piece = shifts.firstOrNull { it.letter == selection.shift } ?: wholeDuty(trips)
+            val piece = pickedPiece(selection, trips, shifts)
             SegmentList(selection, d, piece, shifts, likely, modifier) { onConfirm(piece.legs.first + it, piece.legs) }
         }
     }

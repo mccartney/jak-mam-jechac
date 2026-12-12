@@ -129,6 +129,9 @@ class MainActivity : ComponentActivity() {
                             }
                             // The duty tab marks its date field instead (see DateField).
                             if (dest != Dest.SLUZBA) sel?.let { OtherDayBar(it.date) }
+                            fun pickRun(index: Int, legs: IntRange) {
+                                activeLeg = index; legFirst = legs.first; legCount = legs.count(); dest = Dest.MAPA
+                            }
                             Box(Modifier.fillMaxSize()) {
                                 when (dest) {
                                     // Picking a duty jumps to the run picker, resetting the run if the duty changed.
@@ -137,13 +140,12 @@ class MainActivity : ComponentActivity() {
                                         onChanging = { c, r -> changing = c; redated = r },
                                         onRefresh = { updateChecks++ },
                                     ) { pick(it); redated = null; dest = Dest.KURS }
-                                    Dest.KURS -> if (sel != null)
-                                        SegmentSelectScreen(sel) { index, legs ->
-                                            activeLeg = index; legFirst = legs.first; legCount = legs.count(); dest = Dest.MAPA
-                                        }
+                                    Dest.KURS -> if (sel != null) SegmentSelectScreen(sel, onConfirm = ::pickRun)
                                     else Hint(R.string.hint_pick_sluzba)
                                     Dest.MAPA -> if (sel != null && leg != null)
                                         MapScreen(sel, leg, lastLeg = count?.let { legFirst + it - 1 } ?: Int.MAX_VALUE, onLegChange = { activeLeg = it })
+                                    else if (sel != null)
+                                        PickNowSegment(sel, otherwise = { Hint(R.string.hint_pick_kurs) }, onConfirm = ::pickRun)
                                     else Hint(R.string.hint_pick_kurs)
                                 }
                             }
