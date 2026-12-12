@@ -68,3 +68,13 @@ val Clock = glyph("Clock", 24f, 24f) {
     moveTo(20f, 12f); arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 20f, y1 = 11.99f)
     moveTo(12f, 7.5f); verticalLineTo(12f); lineTo(15f, 14f)
 }
+
+/** A break: a cup of coffee, steaming. */
+val Coffee = glyph("Coffee", 24f, 24f) {
+    moveTo(4.5f, 10f); horizontalLineTo(16.5f); verticalLineTo(15f)
+    arcTo(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 12.5f, y1 = 19f); horizontalLineTo(8.5f)
+    arcTo(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 4.5f, y1 = 15f); close()
+    moveTo(16.5f, 11f); horizontalLineTo(17.5f)
+    arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 17.5f, y1 = 15f); horizontalLineTo(16.5f)
+    moveTo(8.5f, 4f); verticalLineTo(7f); moveTo(12.5f, 4f); verticalLineTo(7f)
+}
