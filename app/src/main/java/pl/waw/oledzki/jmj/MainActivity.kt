@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.TextStyle
@@ -162,9 +167,25 @@ internal fun otherDay(date: LocalDate, now: LocalDateTime = LocalDateTime.now())
 /** Duties end by then (night lines run until about 5:00); before it, yesterday's duty may still be on. */
 private const val NIGHT_END_HOUR = 6
 
+/**
+ * The current hour, re-read on every return to the app and each minute while it's shown, so what depends on
+ * today's date (or on [NIGHT_END_HOUR]) is redrawn when it changes, e.g. in an app left open overnight.
+ */
+@Composable
+internal fun currentHour(): LocalDateTime {
+    fun read() = LocalDateTime.now().truncatedTo(ChronoUnit.HOURS)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val hour by produceState(read(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) { value = read(); delay(60_000) }
+        }
+    }
+    return hour
+}
+
 /** "Dziś", "Jutro", "Pojutrze", "Wczoraj" or else the weekday, for [date]. */
 @Composable
-internal fun dayName(date: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), date)) {
+internal fun dayName(date: LocalDate, today: LocalDate = currentHour().toLocalDate()): String = when (ChronoUnit.DAYS.between(today, date)) {
     0L -> stringResource(R.string.day_today)
     1L -> stringResource(R.string.day_tomorrow)
     2L -> stringResource(R.string.day_after_tomorrow)
@@ -175,8 +196,9 @@ internal fun dayName(date: LocalDate): String = when (ChronoUnit.DAYS.between(Lo
 /** A yellow "Jutro (2026-12-10)" under the tabs, so a duty looked up ahead isn't taken for today's. */
 @Composable
 private fun OtherDayBar(date: LocalDate) {
-    otherDay(date) ?: return
-    Strip("${dayName(date)} ($date)", MaterialTheme.colorScheme.secondaryContainer, bold = true)
+    val now = currentHour()
+    otherDay(date, now) ?: return
+    Strip("${dayName(date, now.toLocalDate())} ($date)", MaterialTheme.colorScheme.secondaryContainer, bold = true)
 }
 
 @Composable

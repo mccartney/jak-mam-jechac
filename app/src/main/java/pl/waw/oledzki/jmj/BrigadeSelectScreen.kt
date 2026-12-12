@@ -11,10 +11,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +40,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -58,8 +63,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.catch
@@ -67,6 +75,8 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 /**
  * Lets the driver pick date → line → brigade before the map opens. The date is the source
@@ -88,6 +98,14 @@ fun BrigadeSelectScreen(
     val context = LocalContext.current
     // The form starts as the confirmed duty, so it always matches the tabs.
     var date by rememberSaveable { mutableStateOf(current?.date ?: LocalDate.now()) }
+    // "Dziś" stays today when the day changes (the app left open, or restored, overnight), unless a duty
+    // is confirmed: that one keeps its date, as a night duty runs past midnight.
+    val today = currentHour().toLocalDate()
+    var lastToday by rememberSaveable { mutableStateOf(today) }
+    LaunchedEffect(today) {
+        if (current == null && date == lastToday) date = today
+        lastToday = today
+    }
     var line by rememberSaveable { mutableStateOf(current?.line.orEmpty()) }
     var brigade by rememberSaveable { mutableStateOf(current?.brigade.orEmpty()) }
     var shift by rememberSaveable { mutableStateOf(current?.shift) }
@@ -170,7 +188,7 @@ fun BrigadeSelectScreen(
                 contentPadding = PaddingValues(ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
             ) {
-                item("date") { DateCard(date, day) { showPicker = true } }
+                item("date") { DateRow(date, today, index, onPick = { date = it }, onCalendar = { showPicker = true }) }
 
                 when {
                     loaded == null && !failed -> item("loading") {
@@ -293,26 +311,63 @@ private fun feedDates(index: BrigadeIndex?): SelectableDates {
 }
 
 /**
- * The date as a [ChoiceCard]: "Dziś", "Jutro", "Środa"… then the date and its day-type (the feed's, else the
- * weekday rule). A date other than today's is yellow, like the bar the other tabs show then.
+ * The date as presets: "Dziś", "Jutro", "Pojutrze" — the last one taken by any other day picked from the
+ * calendar button beside them. The chosen one is yellow; one the feed has no timetable for is disabled, as in the calendar.
  */
 @Composable
-private fun DateCard(date: LocalDate, day: String, onClick: () -> Unit) =
-    ChoiceCard(stringResource(R.string.select_date), otherDay(date) != null, onClick) {
-        Text(dayName(date), style = MaterialTheme.typography.titleLarge)
-        Text("$date · $day", Modifier.weight(1f))
+private fun DateRow(date: LocalDate, today: LocalDate, index: BrigadeIndex?, onPick: (LocalDate) -> Unit, onCalendar: () -> Unit) {
+    val presets = listOf(today, today.plusDays(1), date.takeIf { it < today || it > today.plusDays(1) } ?: today.plusDays(2))
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+        val days = index?.days.orEmpty()
+        presets.forEach { d ->
+            val enabled = days.isEmpty() || d.toString() in days || d == date
+            // A holiday's day-type ("NdS" on a weekday), so its brigades aren't taken for the weekday's.
+            val holiday = days[d.toString()]?.takeIf { it != ServiceDay.of(d).code }
+            DateCard(d == date, { onPick(d) }, Modifier.weight(1f), enabled) { DateLabel(d, today, holiday) }
+        }
+        DateCard(false, onCalendar, Modifier.width(56.dp)) {
+            Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.other_date))
+        }
+    }
+}
+
+@Composable
+private fun DateLabel(date: LocalDate, today: LocalDate, holiday: String?) {
+    // Shrinks to fit a long weekday ("Poniedziałek") in a third of the row.
+    val title = MaterialTheme.typography.titleMedium
+    Text(dayName(date, today), style = title, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = TextAutoSize.StepBased(maxFontSize = title.fontSize))
+    // The weekday, unless the line above already names it ("Środa" rather than "Jutro").
+    val relative = ChronoUnit.DAYS.between(today, date) in -1L..2L
+    val day = if (relative) "${SHORT_DAYS[date.dayOfWeek.ordinal]} ${date.format(DAY_MONTH)}" else date.format(DAY_MONTH)
+    Text(holiday?.let { "$day · $it" } ?: day)
+}
+
+private val SHORT_DAYS = listOf("pn", "wt", "śr", "cz", "pt", "sb", "nd")
+private val DAY_MONTH = DateTimeFormatter.ofPattern("dd.MM")
+
+@Composable
+private fun DateCard(selected: Boolean, onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true, content: @Composable ColumnScope.() -> Unit) =
+    OutlinedCard(
+        onClick,
+        modifier.fillMaxHeight().semantics { this.selected = selected },
+        enabled = enabled,
+        colors = if (selected) CardDefaults.outlinedCardColors(MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.outlinedCardColors(),
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
     }
 
 /**
- * A choice already made on this tab (the date, the line): its label, the value big with what it means
- * beside it, and "zmień". Tapping anywhere changes it. [highlight]: yellow, for "not the usual" (another day).
+ * A choice already made on this tab (the line): its label, the value big with what it means
+ * beside it, and "zmień". Tapping anywhere changes it.
  */
 @Composable
-private fun ChoiceCard(label: String, highlight: Boolean, onClick: () -> Unit, value: @Composable RowScope.() -> Unit) {
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = if (highlight) CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors(),
-    ) {
+private fun ChoiceCard(label: String, onClick: () -> Unit, value: @Composable RowScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = muted)
@@ -351,7 +406,7 @@ private fun LazyListScope.brigadeItems(
 ) {
     val brigades = info.brigades(day).sortedWith(brigadeOrder)
     item("chosen") {
-        ChoiceCard(stringResource(R.string.select_line), highlight = false, onChangeLine) {
+        ChoiceCard(stringResource(R.string.select_line), onChangeLine) {
             Text(info.line, style = MaterialTheme.typography.titleLarge)
             Text(info.name, Modifier.weight(1f))
         }
