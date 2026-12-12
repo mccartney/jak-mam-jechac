@@ -94,7 +94,8 @@ private val AppShapes = Shapes(extraSmall = Corners, small = Corners, medium = C
  *   title  titleMedium        a section's heading
  *   body   bodyLarge          names, stops, messages (Text's default)
  *   meta   bodyMedium, muted  labels, captions, tags, hours
- * The one exception is the ± deviation over the map, bigger still: it's read at a glance while driving.
+ * Two exceptions: the ± deviation over the map, bigger still, as it's read at a glance while driving; and a run's
+ * arrival time, value-sized but regular and muted, so the departure beside it stands out.
  */
 private val AppTypography = Typography().run { copy(titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold)) }
 
