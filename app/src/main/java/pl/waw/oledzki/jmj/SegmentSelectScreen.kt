@@ -6,8 +6,10 @@ package pl.waw.oledzki.jmj
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,9 +33,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -134,6 +138,7 @@ private fun SegmentList(
             while (true) { value = nowIndex(trips, selection.date); delay(60_000) }
         }
     }
+    val overnight = trips.any { t -> t.departure?.let { clockTime(it).second > 0 } == true }
     fun stopName(id: String?): String = id?.let { data.stops[it]?.name } ?: "—"
 
     // One scrolling list, so an expanded summary never squeezes the runs: the duty, its summary, then the runs.
@@ -180,6 +185,7 @@ private fun SegmentList(
                     origin = stopName(trip.stops.firstOrNull()?.stopId),
                     destination = stopName(trip.stops.lastOrNull()?.stopId),
                     isNow = i == now,
+                    overnight = overnight,
                     onClick = { onConfirm(i) },
                 )
             }
@@ -194,6 +200,7 @@ private fun SegmentRow(
     origin: String,
     destination: String,
     isNow: Boolean,
+    overnight: Boolean,
     onClick: () -> Unit,
 ) {
     // Depot moves only, by variant prefix. GTFS `exceptional` is no guide to "no passengers":
@@ -210,27 +217,41 @@ private fun SegmentRow(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = if (isNow) CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer) else CardDefaults.cardColors(),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            // Tag and "teraz" ride on the time row's right side rather than a line of their own.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    buildAnnotatedString { appendTime(trip.departure); append(" – "); appendTime(trip.arrival) },
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
+        // Departure on the left, arrival on the right, where the run goes in between. Equal-width
+        // digits, so the stops line up from card to card.
+        val timeStyle = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
+        val departure = @Composable {
+            Box {
+                // Past midnight the times carry a "+1": keep its room on the duty's other cards too.
+                if (overnight) Text(
+                    buildAnnotatedString { appendTime("24:00") },
+                    Modifier.alpha(0f).clearAndSetSemantics {},
+                    style = timeStyle,
                 )
-                if (tag != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (trip.isPullOut || trip.isPullIn) Icon(Depot, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text(tag, style = MaterialTheme.typography.bodyMedium, color = muted)
-                }
+                Text(buildAnnotatedString { appendTime(trip.departure) }, style = timeStyle)
+            }
+        }
+        // Lighter than the departure, the one the driver has to keep.
+        val arrival = @Composable {
+            Text(
+                buildAnnotatedString { appendTime(trip.arrival) },
+                style = timeStyle,
+                fontWeight = FontWeight.Normal,
+                color = muted,
+            )
+        }
+        val route = @Composable {
+            // Wraps as a whole tag when the two don't fit side by side.
+            if (tag != null || isNow) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isNow) Text(
                     stringResource(R.string.segment_now),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                 )
+                if (tag != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (trip.isPullOut || trip.isPullIn) Icon(Depot, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(tag, style = MaterialTheme.typography.bodyMedium, color = muted)
+                }
             }
             // Destination always on its own line, led by a drawn arrow: the "→" glyph sits at a
             // different height in every OEM font. The icon fills the first line's box, so it stays
@@ -247,6 +268,20 @@ private fun SegmentRow(
                 )
                 Text(destination, style = style)
             }
+        }
+        val padding = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        // With the system font enlarged the times would squeeze the stop names to a few letters a line: they go above.
+        if (LocalDensity.current.fontScale >= 1.3f) Column(padding) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { departure(); arrival() }
+            route()
+        } else Row(
+            padding,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            departure()
+            Column(Modifier.weight(1f)) { route() }
+            arrival()
         }
     }
 }
