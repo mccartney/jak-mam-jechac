@@ -36,9 +36,9 @@ import androidx.compose.ui.unit.dp
  * One palette for the whole app, from the logo: dark slate and bus yellow. Each colour means one thing everywhere:
  *   primary (slate)     what to tap: buttons, the selected tab, links, icons
  *   secondary (yellow)  "this one": the run in progress, selected chips, a duty for another day, NŻ, search hits
- *   tertiary (green)    good news: a break, ahead of the timetable
- *   error (red)         something's wrong, or late. Red is kept for that alone (the map's route is violet), never
- *                       for chrome, so it never reads as an alarm where there is none.
+ *   tertiary (green)    good news: a break, ahead of the timetable (there as AheadColor)
+ *   error (red)         something's wrong, or late (there as LateColor). Red is kept for that alone (the map's
+ *                       route is violet), never for chrome, so it never reads as an alarm where there is none.
  * Surfaces are neutral slate too, so a colour on screen always means one of the above.
  */
 private val Light = lightColorScheme(
@@ -69,7 +69,7 @@ private val Dark = darkColorScheme(
     secondaryContainer = Color(0xFF5E4200), onSecondaryContainer = Color(0xFFFFDF9E),
     tertiary = Color(0xFF66D98A), onTertiary = Color(0xFF003914),
     tertiaryContainer = Color(0xFF1E4D2B), onTertiaryContainer = Color(0xFFC8EBD1),
-    error = Color(0xFFFF5252),   // brighter than M3's pink, so "late" reads at a glance
+    error = Color(0xFFFF5252),   // brighter than M3's pink, so it reads at a glance
     errorContainer = Color(0xFF93000A), onErrorContainer = Color.White,
     background = Color(0xFF111416), onBackground = Color(0xFFE1E2E4),
     surface = Color(0xFF111416), onSurface = Color(0xFFE1E2E4),
@@ -82,6 +82,10 @@ private val Dark = darkColorScheme(
     inverseSurface = Color(0xFFE1E2E4), inverseOnSurface = Color(0xFF2E3133), inversePrimary = Color(0xFF24292E),
     outline = Color(0xFF8B9198), outlineVariant = Color(0xFF41484F),
 )
+
+/** The ± deviation's background, under white text: the same strong green and red in both themes. */
+val AheadColor = Color(0xFF2E7D32)
+val LateColor = Color(0xFFC62828)
 
 /** Cards, chips, fields and big buttons all share the card's corners. */
 private val Corners = RoundedCornerShape(12.dp)
