@@ -6,6 +6,7 @@ package pl.waw.oledzki.jmj
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,10 +44,10 @@ private const val MAX_DEVIATION_SEC = 60 * 60L
 
 /**
  * Seconds ahead of (+) or behind (−) the timetable: the next stop's scheduled time [due]
- * minus [now]. Null when the stop has no time, or the gap is too large to be a real deviation.
+ * minus [now], in whole clock seconds. Null when the stop has no time, or the gap is too large to be a real deviation.
  */
 internal fun scheduleDeviation(due: LocalDateTime?, now: LocalDateTime): Long? =
-    due?.let { ChronoUnit.SECONDS.between(now, it) }?.takeIf { abs(it) <= MAX_DEVIATION_SEC }
+    due?.let { ChronoUnit.SECONDS.between(now.truncatedTo(ChronoUnit.SECONDS), it) }?.takeIf { abs(it) <= MAX_DEVIATION_SEC }
 
 /** "+1:05" ahead, "−2:30" late, "0:00" on time. */
 internal fun formatDeviation(sec: Long): String {
@@ -68,7 +69,8 @@ fun NextStopBar(next: NextStop) {
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp),
+            // As tall without the deviation as with it, so the map below doesn't resize when it comes and goes.
+            Modifier.heightIn(min = 48.dp).padding(horizontal = ScreenPadding, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -93,17 +95,23 @@ fun NextStopBar(next: NextStop) {
                 }
             }
             scheduleDeviation(next.due, now)?.let { dev ->
-                Text(
-                    formatDeviation(dev),
-                    // Bigger than the value level (see Look.kt): read at a glance while driving.
-                    style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
+                Surface(
                     color = when {
-                        dev > 0 -> MaterialTheme.colorScheme.tertiary
-                        dev < 0 -> MaterialTheme.colorScheme.error
-                        else -> Color.Unspecified
+                        dev > 0 -> AheadColor
+                        dev < 0 -> LateColor
+                        else -> MaterialTheme.colorScheme.surfaceVariant
                     },
-                )
+                    contentColor = if (dev == 0L) MaterialTheme.colorScheme.onSurface else Color.White,
+                    shape = MaterialTheme.shapes.small,
+                ) {
+                    Text(
+                        formatDeviation(dev),
+                        Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                        // Bigger than the value level (see Look.kt): read at a glance while driving.
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }

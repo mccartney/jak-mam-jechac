@@ -48,6 +48,11 @@ class NextStopTest {
     }
 
     @Test
+    fun `a fraction into the second before is still one second ahead`() {
+        assertEquals(1L, scheduleDeviation(due, due.minusSeconds(1).plusNanos(5_000_000)))
+    }
+
+    @Test
     fun `a gap of hours is another day, not a deviation`() {
         assertNull(scheduleDeviation(due, due.plusHours(5)))
     }
