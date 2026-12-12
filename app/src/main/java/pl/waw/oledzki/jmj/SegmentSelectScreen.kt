@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -169,7 +171,7 @@ private fun SegmentList(
         }
         trips.forEachIndexed { i, trip ->
             if (i > 0) breakMinutes(trips[i - 1], trip)?.let { min ->
-                item { BreakRow(trips[i - 1].arrival, trip.departure, min) }
+                item { BreakRow(min) }
             }
             item {
                 SegmentRow(
@@ -249,21 +251,20 @@ private fun SegmentRow(
     }
 }
 
-/** The layover between two legs: a slim, untappable strip in its own colour, so it reads as a gap, not a leg. */
+/** The layover between two legs: a small, untappable pill in its own colour, so it reads as a gap, not a leg.
+ * Just the length: its ends are the legs either side. */
 @Composable
-private fun BreakRow(from: String?, to: String?, minutes: Int) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = breakColors().let { (bg, fg) -> CardDefaults.cardColors(bg, fg) },
-    ) {
-        Text(
-            buildAnnotatedString {
-                appendTime(from); append(" – "); appendTime(to)
-                append(" · "); append(stringResource(R.string.segment_break, minutes))
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
+private fun BreakRow(minutes: Int) {
+    val (bg, fg) = breakColors()
+    Surface(color = bg, contentColor = fg, shape = CircleShape) {
+        Row(
+            Modifier.padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Coffee, contentDescription = null, Modifier.size(16.dp))
+            Text(stringResource(R.string.segment_break, minutes), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
