@@ -10,8 +10,8 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 /**
- * One driver's shift (zmiana A/B/C) of a brigade, from MZA's RJ files via the shift feed
- * (docs/shifts-feed.md). Times are "HH:MM" on the service day, past 24:00 after midnight.
+ * One driver's shift (zmiana A/B/C) of a brigade, from MZA's RJ files via the shift feed.
+ * Times are "HH:MM" on the service day, past 24:00 after midnight.
  * [from] is when the shift takes over. At the depot that's report time, 15 min before the
  * pull-out; at a terminus it can fall in the layover.
  */

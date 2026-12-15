@@ -1,7 +1,7 @@
 name: publish-shifts
 
 # Copy the driver shift files (zmiany A/B/C) that the private git-scraping repo generates from MZA's
-# RJ files to S3, for the app's shift picker. See docs/shifts-feed.md. git-scraping syncs at
+# RJ files to S3, for the app's shift picker. git-scraping syncs at
 # 4/12/16 UTC (GitHub cron often starts late, and the sync converts PDFs), so run 45 min after.
 on:
   schedule:
