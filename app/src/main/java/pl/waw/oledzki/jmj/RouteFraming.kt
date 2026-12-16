@@ -13,6 +13,10 @@ import kotlin.math.ln
 import kotlin.math.sin
 
 private const val M_PER_DEG_LAT = 111_320.0
+// The last metres before the final stop are framed close up.
+private const val ARRIVAL_M = 150.0
+// The bus's heading at the final stop is taken over this many metres.
+private const val ARRIVAL_HEADING_M = 20.0
 
 /**
  * Local equirectangular projection of (lat, lon) to [x, y] metres about [ref]. Shared with
@@ -77,15 +81,17 @@ class RouteFraming private constructor(
      * rest of the stops plus any shape beyond the last stop — as one steady window
      * instead of the usual prev→next pair. While still approaching that first cluster stop
      * we keep the preceding stop in view (e.g. Centrum + every Dw. Centralny); once it's
-     * behind us we drop it and frame only the cluster (first such stop → last). Two sentinel
-     * keys, both past every real stop index, so the camera re-frames once on entry and once
-     * when the preceding stop drops off, then holds still across the rest of the cluster.
+     * behind us we drop it and frame only the cluster (first such stop → last). For the last
+     * [ARRIVAL_M] we frame only those metres, as where to park matters then. Three sentinel
+     * keys, all past every real stop index, so the camera re-frames once on entry, once
+     * when the preceding stop drops off and once on arrival, and holds still in between.
      */
     fun segmentAt(arc: Double): Int? {
         if (stops.size < 2) return null
         var k = stopArc.indexOfFirst { it > arc }
         if (k < 0) k = stops.lastIndex     // past the last stop
         if (k == 0) k = 1                  // before the first stop
+        if (finalStageStart <= stops.lastIndex && arc >= stopArc.last() - ARRIVAL_M) return stops.size + 2
         if (k >= finalStageStart) return if (k == finalStageStart) stops.size else stops.size + 1
         return k
     }
@@ -101,6 +107,10 @@ class RouteFraming private constructor(
 
     /** How to frame the segment [key] (from [segmentAt]): prev→next stop, or the final stage. */
     fun frameSegment(key: Int): Selection {
+        if (key == stops.size + 2) {   // up is the way the bus stands at the stop
+            val end = stopArc.last()
+            return frame(pointAt(end - ARRIVAL_HEADING_M), pointAt(end), (end - ARRIVAL_M).coerceAtLeast(0.0), end, key)
+        }
         if (key >= stops.size) {
             val startIdx = if (key == stops.size) (finalStageStart - 1).coerceAtLeast(0) else finalStageStart
             return frame(stops[startIdx], stops.last(), stopArc[startIdx], cum.last(), key)
@@ -137,7 +147,7 @@ class RouteFraming private constructor(
         }
         include(xy(from.latitude, from.longitude, ref))
         include(xy(to.latitude, to.longitude, ref))
-        for (i in path.indices) if (cum[i] in lo..hi) include(path[i])
+        for (p in slice(lo, hi)) include(xy(p.latitude, p.longitude, ref))
 
         val alongC = (alongMin + alongMax) / 2
         val crossC = (crossMin + crossMax) / 2

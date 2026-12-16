@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationManager
@@ -24,9 +25,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -40,9 +45,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -128,7 +135,7 @@ private const val ROUTE_BOUNDS_PADDING_DP = 32
 // Fraction of the screen height the previous→next stop span should occupy
 // (3/4 → previous stop at 7/8·h, next stop at 1/8·h).
 private const val FRAME_FRACTION = 0.75
-// Straight-line metres to the leg's final stop within which the manual "next run" button shows.
+// Straight-line metres to the leg's final stop within which the manual "next run" button and the terminus's hint show.
 private const val TERMINUS_RADIUS = 500.0
 private const val CAMERA_ANIM_MS = 800
 // Battery: an uncapped map redraws at the display rate (60–120 Hz) whenever anything moves,
@@ -152,7 +159,7 @@ private const val PREVIEW_LAYER_ID = "route-preview-line"
 // Violet for the run itself; green marks the terminus — the final stop and the bit of shape
 // past it where the next trip starts. Not red: red reads as an alert, and red-vs-green is the
 // pair colour-blind drivers confuse; not blue: the location puck is blue. The upcoming trip,
-// previewed at the seam, is a muted dashed grey, drawn beneath the violet so the active run
+// previewed at the seam, is a muted grey, drawn beneath the violet so the active run
 // always reads on top. Only the way to the next stop is solid violet: what's been driven fades
 // to faint, and what comes after the next stop to half-faint, both beneath the solid line — so at
 // a turn-around or loop (331 into Osmańska-DHL and back) the road to take *now* is the one that
@@ -162,6 +169,8 @@ private const val ROUTE_COLOR = "#6A1B9A"
 private const val ROUTE_COLOR_DARK = "#C27CFF"
 private const val TERMINUS_GREEN = "#1B8A3A"
 private const val PREVIEW_GREY = "#9AA0A6"
+// A hint shows this many metres early, so it's there while the bus still stands at the stop before.
+private const val HINT_AHEAD_M = 30.0
 // The faded parts are solid colours, the route colour mixed into the (muted) basemap background by
 // this share — not see-through: an out-and-back drawn twice over itself would stack up nearly solid.
 private const val PASSED_SHADE = 0.3f
@@ -282,6 +291,9 @@ private class Leg(
     val framing: RouteFraming?,
     val fakeTrack: List<DoubleArray>,   // DEBUG: looped when fake GPS is on
     val stops: List<LegStop>,           // aligned with the framing's stops (the ones with a name)
+    val line: String,
+    val stopIds: List<String>,          // aligned likewise
+    val terminusStart: Int,             // index of the first stop named like the last one
 )
 
 /**
@@ -390,6 +402,10 @@ fun MapScreen(
             .catch { Log.w("JMJ", "couldn't load line ${selection.line}", it); routeFailed = true }
             .collect { plan = buildRoute(it, selection) }
     }
+    var hints by remember { mutableStateOf(emptyList<Hint>()) }
+    LaunchedEffect(Unit) {
+        hintsFlow(context).catch { Log.w("JMJ", "couldn't load the hints", it) }.collect { hints = it }
+    }
     // The active leg is controlled by the parent (the Kurs tab shows it); auto-advance
     // at a terminus reports the new index up via onLegChange.
     val leg = plan?.legs?.getOrNull(activeLeg)
@@ -428,6 +444,8 @@ fun MapScreen(
     var movedByUser by remember { mutableStateOf(false) }
     // The stop ahead and the ± against the timetable, for the strip above the map.
     var nextStop by remember { mutableStateOf<NextStop?>(null) }
+    // The hint for where the bus is now, on a card beside the map so it covers nothing.
+    var hint by remember { mutableStateOf<Hint?>(null) }
 
     Column(modifier) {
         when {
@@ -445,7 +463,7 @@ fun MapScreen(
             styleFailed -> Banner(R.string.map_offline_basemap, R.string.map_retry, ::retry)
         }
         nextStop?.let { NextStopBar(it) }
-        Box(Modifier.weight(1f)) {
+        MapAndHint(Modifier.weight(1f), hint) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = {
                 mapView.apply {
                     getMapAsync { m ->
@@ -516,6 +534,8 @@ fun MapScreen(
         }
     }
 
+    // Read by the location callback, which isn't restarted when the hints arrive.
+    val latestHints by rememberUpdatedState(hints)
     // Once the map is ready and permission is granted, start our own location updates:
     // move the puck, re-frame the camera, and auto-advance to the next leg at the terminus.
     // Re-keyed on activeLeg so each leg gets a fresh framing + advancer.
@@ -527,7 +547,7 @@ fun MapScreen(
         nearTerminus = false
         // The strip stays across a leg change (the next fix updates it, and clearing it would make
         // the map jump in height at every terminus), but goes once no fix can refresh it.
-        if (!locationGranted || !locationOn) nextStop = null
+        if (!locationGranted || !locationOn) { nextStop = null; hint = null }
         val (map, style) = ready ?: return@DisposableEffect onDispose {}
         val p = plan ?: return@DisposableEffect onDispose {}
         if (!locationGranted) return@DisposableEffect onDispose {}
@@ -546,6 +566,8 @@ fun MapScreen(
         // The framing only changes when we cross a stop, so keep the camera still
         // while travelling between the same pair (and it doesn't fight GPS jitter).
         var lastSegment = -1
+        var lastHeight = 0          // …or when a hint's card takes or gives back some of the map
+        var lastWidth = 0
         var drawnArc = Double.NaN   // where the driven/ahead split was last drawn
         val callback = object : LocationEngineCallback<LocationEngineResult> {
             override fun onSuccess(result: LocationEngineResult) {
@@ -574,7 +596,7 @@ fun MapScreen(
                 // Manual "next run" button shows once we're within reach of this leg's final
                 // stop — straight from the active leg's geometry, so it appears reliably at the
                 // terminus even when the day-cursor is momentarily unsure (e.g. a detour).
-                val framing = current.framing ?: run { nextStop = null; return }
+                val framing = current.framing ?: run { nextStop = null; hint = null; return }
                 nearTerminus = framing.distToEnd(location) <= TERMINUS_RADIUS
                 // Frame from the cursor's place along the trip: it tracks the bus in order and by
                 // heading, so it knows which pass of a road driven out and back we're on, and it
@@ -591,13 +613,17 @@ fun MapScreen(
                     val due = stop.minute?.let { selection.date.atStartOfDay().plusMinutes(it.toLong()) }
                     NextStop(stop.name, stop.post, stop.onRequest, due)
                 }
+                hint = framing.stopAhead(arc + HINT_AHEAD_M)?.let {
+                    latestHints.at(current.line, current.stopIds, it, current.terminusStart, nearTerminus)
+                }
                 val key = framing.segmentAt(arc) ?: return
-                if (key == lastSegment) return        // same segment → leave camera put
                 val height = mapView.height
                 val width = mapView.width
+                // Same segment in the same view → leave the camera put.
+                if (key == lastSegment && height == lastHeight && width == lastWidth) return
                 val sel = framing.frameSegment(key)
                 if (height == 0 || width == 0 || sel.spanMeters <= 0.0) return
-                lastSegment = key
+                lastSegment = key; lastHeight = height; lastWidth = width
                 val frame = frameStops(map, sel, height / density, width / density)
                 lastFrame = frame
                 movedByUser = false   // the new stop's framing takes the camera back anyway
@@ -629,6 +655,19 @@ fun MapScreen(
             requestLocationUpdates(engine, callback)
             onDispose { engine.removeLocationUpdates(callback) }
         }
+    }
+}
+
+/** The map with the hint's card, if there is one, taking some of its room: below it, or beside it when the screen lies on its side. */
+@Composable
+private fun MapAndHint(modifier: Modifier, hint: Hint?, map: @Composable BoxScope.() -> Unit) {
+    // The map always sits in the same place in the tree: it must not be rebuilt when a hint comes or goes.
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) Row(modifier) {
+        Box(Modifier.weight(1f), content = map)
+        hint?.let { HintCard(it, Modifier.width(360.dp).fillMaxHeight()) }
+    } else Column(modifier) {
+        Box(Modifier.weight(1f), content = map)
+        hint?.let { HintCard(it) }
     }
 }
 
@@ -726,11 +765,13 @@ private fun buildRoute(data: LineData, selection: BrigadeSelection): RoutePlan? 
         DayPath.build(chain.map { data.shapes[it.shape].orEmpty() })
     }.getOrNull()
     val legs = chain.map { trip ->
+        val line = trip.line ?: selection.line
+        val terminusStart = data.finalClusterStart(trip)
         val route = data.tripLineGeoJson(trip)
         val stops = data.tripStopsGeoJson(trip)
         // A depot move may carry no shape; fromGeoJson throws on an empty path, so leave it undrawable.
         val framing = runCatching {
-            RouteFraming.fromGeoJson(route, stops, data.finalClusterStart(trip), origin = dayPath?.ref)
+            RouteFraming.fromGeoJson(route, stops, terminusStart, origin = dayPath?.ref)
         }.getOrNull()
         val tail = framing?.tailBeyondLastStop().orEmpty()
         Leg(
@@ -738,11 +779,14 @@ private fun buildRoute(data: LineData, selection: BrigadeSelection): RoutePlan? 
             stopsGeoJson = if (framing != null) stops else null,
             tailGeoJson = if (tail.size >= 2) lineStringGeoJson(tail) else null,
             framing = framing,
-            fakeTrack = fakeTrackFor(trip.line ?: selection.line, data, trip),
+            fakeTrack = fakeTrackFor(line, data, trip),
             // Same filter as tripStopsGeoJson, so indices match the framing's stops.
             stops = trip.stops.mapNotNull { st ->
                 data.stops[st.stopId]?.let { LegStop(it.name, postNumber(st.stopId), (st.dep ?: st.arr)?.let(::hhmmToMinutes), st.onRequest) }
             },
+            line = line,
+            stopIds = trip.stopIds.filter { it in data.stops },
+            terminusStart = terminusStart,
         )
     }
     return RoutePlan(legs, dayPath, data.feedVersion)
@@ -791,7 +835,7 @@ private fun setRoute(style: Style, leg: Leg, shades: RouteShades) {
 }
 
 /**
- * Sets the previewed next trip's shape (drawn dashed/grey beneath the active run while the
+ * Sets the previewed next trip's shape (drawn grey beneath the active run while the
  * cursor is near the seam), or clears it when [previewTrip] is null.
  */
 private fun updatePreview(style: Style, plan: RoutePlan, previewTrip: Int?) {
@@ -825,7 +869,7 @@ private fun addFadedRoute(style: Style, sourceId: String, layerId: String, color
     )
 }
 
-/** Draws the upcoming trip faintly (dashed grey), as a heads-up at the terminus seam. */
+/** Draws the upcoming trip faintly (grey), as a heads-up at the terminus seam. */
 private fun addRoutePreview(style: Style, geoJson: String) {
     style.addSource(GeoJsonSource(PREVIEW_SOURCE_ID, geoJson))
     style.addLayer(
@@ -833,7 +877,6 @@ private fun addRoutePreview(style: Style, geoJson: String) {
             PropertyFactory.lineColor(Color.parseColor(PREVIEW_GREY)),
             PropertyFactory.lineWidth(5f),
             PropertyFactory.lineOpacity(0.7f),
-            PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
         ),

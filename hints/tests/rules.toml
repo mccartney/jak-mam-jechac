@@ -1,0 +1,27 @@
+# A small made-up set, one of each type: the golden test's input. The real rules are in ../rules.toml.
+[[terminus]]
+stops = ["999901 Pętla 01"]
+type = "park-positions"
+layout = "wysepka | 10 | 20/E-1 | wolny"
+texts = { "10" = "10 przy samej wysepce" }
+
+[[terminus]]
+stops = ["999902 Kościół 02"]
+type = "text"
+text = "Stań na parkingu"
+
+[[lane]]
+from = "999903 Przed 03"
+to = "999904 Za 04"
+type = "enter"
+lane = [1]
+entries = [2, 1]
+lines = ["10"]
+text = "Wjazd na bus-pas"
+
+[[lane]]
+from = "999904 Za 04"
+to = "999905 Dalej 05"
+type = "leave"
+lane = [1]
+text = "Zjazd z bus-pasa"
