@@ -6,6 +6,10 @@ Pomoc nawigacyjna dla kierowców warszawskich autobusów: wybierasz linię, bryg
 a mapa pokazuje trasę, którą jedziesz — najbliższy odcinek między przystankami widoczny
 przed tobą, z płynnym przejściem z jednego kursu na następny w miarę jazdy.
 
+### 👉 [436.pl/jak-mam-jechac](https://436.pl/jak-mam-jechac/) – strona aplikacji
+
+<a href="https://play.google.com/store/apps/details?id=pl.waw.oledzki.jmj"><img src="google-play.png" alt="Pobierz z Google Play" width="250"></a>
+
 <img src="screenshot.jpg" alt="Widok mapy z trasą prowadzoną między przystankami" width="320">
 
 ## Źródła danych i licencje
