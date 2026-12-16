@@ -106,11 +106,12 @@ class RouteFramingTest {
 
     @Test
     fun `final stage drops the preceding stop once the first terminus stop is behind us`() {
-        // Cluster begins at Starynkiewicza (seq 23). Standing at the last stop we're past that
+        // Cluster begins at Starynkiewicza (seq 23). Halfway to the last stop we're past that
         // first cluster stop, so the window spans only the cluster (first such stop → last),
         // under its own sentinel so the camera re-frames once when the preceding stop drops off.
         val fr = framing(finalStageStart = 23)
-        val sel = fr.select(centralny[0], centralny[1])!!
+        val mid = midpoint(starynkiewicza, centralny)
+        val sel = fr.select(mid[0], mid[1])!!
 
         assertEquals(26, sel.key, "group-only sentinel, distinct from the approach key")
         // The first cluster stop and the final stop sit inside the framed window.
@@ -119,7 +120,7 @@ class RouteFramingTest {
 
     // One test per debug fake-GPS point, on the real 131 Sadyba → Dw. Centralny trip:
     // the two points before the first "Dw. Centralny" still see Centrum + both posts;
-    // the two beyond it frame only the cluster.
+    // the one past it frames only the cluster, the one just before the last post only the arrival.
 
     @Test
     fun `131 fake point A (Centrum) frames Centrum and both Dw Centralny posts`() {
@@ -143,10 +144,12 @@ class RouteFramingTest {
     }
 
     @Test
-    fun `131 fake point D (between the two Dw Centralny posts) frames only the cluster`() {
+    fun `131 fake point D (just before the last Dw Centralny) frames the arrival close up`() {
+        val cluster = framing131().select(fakeC[0], fakeC[1])!!
         val sel = framing131().select(fakeD[0], fakeD[1])!!
-        assertEquals(21, sel.key, "group-only sentinel")
-        assertInWindow(sel, dwCentralny02, dwCentralny21)
+        assertEquals(22, sel.key, "arrival sentinel = stops.size + 2")
+        assertInWindow(sel, fakeD)
+        assertTrue(sel.spanMeters < cluster.spanMeters, "closer than the cluster view")
     }
 
     @Test

@@ -1,0 +1,113 @@
+# Hints shown on the map near certain stops. How to add one: README.md.
+# Layouts are as the driver sees them from the cab: left to right, the top row in front. Show every alley buses
+# face the same way in, or "left" is misleading; (193) is there for that only and gets no hint of its own.
+
+[[terminus]]
+stops = ["326771 Bokserska 71"]
+type = "park-positions"
+layout = "wysepka | 174 | 193 | 138 | chodnik"
+
+[[terminus]]
+stops = ["306505 Sadyba 05", "306506 Sadyba 06"]
+type = "park-positions"
+layout = "ekspedycja | 172 | 131 | peron | (189) | peron"
+
+[[terminus]]
+stops = ["312005 Ursynów Płn. 05"]
+type = "park-positions"
+layout = "(193) | peron | 715/737 | 179 | peron"
+
+[[terminus]]
+stops = ["104301 Utrata 01"]
+type = "park-positions"
+layout = "338 | 138 | peron"
+
+[[terminus]]
+stops = ["401511 P+R Al. Krakowska 11", "401512 P+R Al. Krakowska 12"]
+type = "park-positions"
+layout = """
+(706)         | peron | (721/728) | peron | 220 | -   | peron
+(703/711/733) | peron | (707/715) | peron | -   | 124 | peron
+"""
+
+[[terminus]]
+stops = ["401509 P+R Al. Krakowska 09", "401510 P+R Al. Krakowska 10"]
+type = "park-positions"
+layout = "(141) | peron | 154 | 317 | peron"
+# not "prawa alejka": there are more to the right, for buses going the other way
+texts = { 154 = "154: druga alejka, po lewej", 317 = "317: druga alejka, po prawej" }
+
+[[terminus]]
+stops = ["214801 Gocław 01", "214802 Gocław 02", "214803 Gocław 03"]
+type = "park-positions"
+layout = "117 | 411 | 111 | peron | E-1 | 507 | peron | wolny | 509"
+
+[[terminus]]
+stops = ["210501 Witolin 01", "210502 Witolin 02"]
+type = "park-positions"
+layout = "158 | 168 | peron | 141 | 182"
+
+[[terminus]]
+stops = ["423502 Piastów Ogińskiego 02"]
+type = "text"
+text = "716 i 717 przepuszczają się, jeśli któryś odjeżdża wcześniej"
+
+[[terminus]]
+stops = ["426601 Kosów 01"]
+type = "text"
+text = "Pętla zajęta? Stań na parkingu pod kościołem"
+
+[[lane]]
+from = "304302 Królowej Marysieńki 02"
+to = "304206 Sobieskiego 06"
+type = "enter"
+lane = [1147750433]
+entries = [100975634, 483185058, 1147750433]   # łącznik, jezdnia, tory
+text = "W prawo na tory: trzeci wlot"
+
+[[lane]]
+from = "304206 Sobieskiego 06"
+to = "303502 Nałęczowska 02"
+type = "leave"
+lane = [1147750433]
+text = "Zjazd z tram-bus-pasa na jezdnię"
+
+[[lane]]
+from = "302802 Kostrzewskiego 02"
+to = "302704 Dolna 04"
+type = "leave"
+lane = [1144662304, 1593246881]   # up to where the buses' own way out (1144662301) turns off the tracks
+text = "Zjazd z tram-bus-pasa przed Dolną"
+
+[[lane]]
+from = "302802 Kostrzewskiego 02"
+to = "302702 Dolna 02"
+type = "text"
+text = "Zostajesz na tram-bus-pasie"
+
+[[lane]]
+from = ["709501 Łazienki Królewskie 01", "703701 Pl. Na Rozdrożu 01"]   # the latter: 503, E-2
+to = "302601 Spacerowa 01"
+type = "enter"
+lane = [1432272819]
+text = "Przy Gagarina na tory, środkiem"
+
+[[lane]]   # 172, which serves the stop at the kerb; the rest is on the tracks already
+from = "302705 Dolna 05"
+to = "302801 Kostrzewskiego 01"
+type = "enter"
+lane = [1299955815, 1144662304]
+text = "Przed Kostrzewskiego na tory"
+
+[[lane]]
+from = "302701 Dolna 01"
+to = "302801 Kostrzewskiego 01"
+type = "text"
+text = "Zostajesz na tram-bus-pasie"
+
+[[lane]]
+from = "302702 Dolna 02"
+to = "302602 Spacerowa 02"
+type = "leave"
+lane = [1593246882, 1144662303]   # the feed's buses leave the tracks at Dolna already, the real ones don't
+text = "Zjazd z tram-bus-pasa za Dolną"

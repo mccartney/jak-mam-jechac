@@ -1,6 +1,6 @@
 name: tests
 
-# Unit tests for the app and for the GTFS preprocessing, on every PR and on main.
+# Unit tests for the app, the GTFS preprocessing and the hints, on every PR and on main.
 on:
   pull_request:
   push:
@@ -27,3 +27,11 @@ jobs:
       - uses: actions/checkout@v6
 
       - run: python3 -m unittest discover -v preprocess/tests
+
+  hints:
+    name: Hints rules and drawing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - run: python3 -m unittest discover -v hints/tests

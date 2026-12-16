@@ -66,6 +66,7 @@ android {
 
     // preprocess/build.py's golden output: the app parses exactly what the pipeline emits.
     sourceSets["test"].resources.srcDir("../preprocess/tests/expected")
+    sourceSets["test"].resources.srcDir("../hints/tests/expected")   // likewise for hints/
 }
 
 kotlin {

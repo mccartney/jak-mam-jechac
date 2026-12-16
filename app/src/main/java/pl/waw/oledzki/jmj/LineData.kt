@@ -194,7 +194,7 @@ private val refreshes = ConcurrentHashMap<String, Deferred<Result<Boolean>>>()
  * Emits [cache] parsed, if there is one, then re-downloads it from [url] unless [fresh] and emits
  * it again if it changed. A failed download is an error only with nothing cached to fall back on.
  */
-private suspend fun <T> FlowCollector<T>.emitCachedThenRefreshed(cache: File, url: String, fresh: Boolean, parse: (File) -> T) {
+internal suspend fun <T> FlowCollector<T>.emitCachedThenRefreshed(cache: File, url: String, fresh: Boolean, parse: (File) -> T) {
     val had = cache.exists()
     val refresh = if (fresh) null else refreshes.getOrPut(url) {
         // Lazy, so a copy that loses the race to be put is never started.
