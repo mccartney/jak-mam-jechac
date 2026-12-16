@@ -60,7 +60,7 @@ def roads(rule):
 
 def bus_paths(feed, todo):
     """For each rule, the path of a bus it applies to: the most common shape."""
-    wanted = {(R.stop_id(r["from"]), R.stop_id(r["to"])): R.key(r) for r in todo}
+    wanted = {(R.stop_id(s), R.stop_id(r["to"])): R.key(r) for r in todo for s in R.origins(r)}
     shape_of = {t["trip_id"]: t["shape_id"] for t in feed.rows("trips")}
     votes = defaultdict(lambda: defaultdict(int))
     trip = prev = None

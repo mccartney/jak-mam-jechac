@@ -11,7 +11,7 @@ Rules are in `rules.toml`. Merged to `main`, they reach installed apps within ab
 **Terminus** (`stops`): for trips that end there, in the last 500 m. `type = "park-positions"` draws `layout`, seen from the cab, top row in front:
 line numbers (`715/737` share a place, `(193)` is only drawn, with no hint), `wolny`, `-` for nothing, or a lowercase label (`peron`).
 Labels between places split them into alleys, which the text names: "715: prawa alejka, po lewej". `type = "text"`: just `text`.
-**Lane** (`from`, `to`): between two consecutive stops, for all lines or only `lines`. `type = "enter"` or `"leave"` draws where the `lane` (OSM ways)
+**Lane** (`from`, `to`): between two consecutive stops; `from` can be a list. `type = "enter"` or `"leave"` draws where the `lane` (OSM ways)
 starts or ends, `"text"` is just `text`.
 
 A new type is a function in `draw.py` (`DRAWINGS`) and its checks in `rules.py`: the app only knows paths and texts, so installed versions draw it too.

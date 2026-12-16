@@ -11,7 +11,7 @@ in a WIDTH-wide box, and colours are names the app maps to its light and dark pa
 
 import math
 
-from rules import alleys, grid, lines_of, stop_id
+from rules import alleys, grid, lines_of, origins, stop_id
 
 WIDTH = 336
 COLORS = {"route", "onRoute", "lane", "road", "ink", "muted", "paper", "glass"}
@@ -285,5 +285,5 @@ def hints(rules, snapshot_of):
             if "stops" in rule:
                 out += [hint | {"to": stop_id(s)} | ({"lines": [line]} if line else {}) for s in rule["stops"]]
                 continue
-            out.append(hint | {"from": stop_id(rule["from"]), "to": stop_id(rule["to"])} | ({"lines": rule["lines"]} if "lines" in rule else {}))
+            out += [hint | {"from": stop_id(s), "to": stop_id(rule["to"])} for s in origins(rule)]
     return out

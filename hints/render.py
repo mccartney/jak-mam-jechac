@@ -34,7 +34,7 @@ def run(out, feed=None, watch=False):
         errors = [f"rules.toml: {e}"]
     if not errors and feed:
         from build import Feed  # preprocess/build.py
-        errors = R.check_feed(rules, *R.read_feed(Feed(feed), rules))
+        errors = R.check_feed(rules, *R.read_feed(Feed(feed)))
     if not errors:
         data = build(rules)
     names = {} if errors else {R.stop_id(s): s for r in R.every(rules) for s in R.stops_of(r)}

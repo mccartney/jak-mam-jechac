@@ -118,7 +118,6 @@ class CheckTest(unittest.TestCase):
             'text = "a"\ntype = "enter"\nlane = ["1"]': "lista numerów dróg",
             'text = "a"\ntype = "enter"\nlane = [99]': "drogi 99 nie ma",
             'text = "a"\ntype = "enter"\nlane = [1]\nentries = [2]': "'entries' wymaga",
-            'text = "a"\nlines = ["e2"]': "to nie linia",
         }.items():
             with self.subTest(rest):
                 self.assertIn(message, self.lane(rest))
@@ -135,16 +134,17 @@ class CheckTest(unittest.TestCase):
 class FeedTest(unittest.TestCase):
     class Feed:
         def rows(self, table):
-            stop_times = {"a": ("999903", "999904", "999901"), "b": ("999904", "999905", "999901"), "c": ("999902",)}
+            stop_times = {"a": ("999903", "999904", "999901"), "b": ("999904", "999905", "999901"), "c": ("999902",),
+                          "d": ("999902", "999904", "999901")}
             return {
                 "stops": [{"stop_id": f"99990{n}", "stop_name": name, "stop_code": f"0{n}"}
                           for n, name in enumerate(("Pętla", "Kościół", "Przed", "Za", "Dalej"), 1)],
-                "trips": [{"trip_id": t, "route_id": r} for t, r in (("a", "10"), ("b", "20"), ("c", "30"))],
+                "trips": [{"trip_id": t, "route_id": r} for t, r in (("a", "10"), ("b", "20"), ("c", "30"), ("d", "40"))],
                 "stop_times": [{"trip_id": t, "stop_id": s} for t, stops in stop_times.items() for s in stops],
             }[table]
 
     def errors(self, rules):
-        return "\n".join(R.check_feed(rules, *R.read_feed(self.Feed(), rules)))
+        return "\n".join(R.check_feed(rules, *R.read_feed(self.Feed())))
 
     def test_rules_are_held_against_the_timetable(self):
         rules = sample()[0]
@@ -152,13 +152,11 @@ class FeedTest(unittest.TestCase):
         rules["terminus"][0]["layout"] = "10 | 20 | (30)"
         self.assertEqual("999901: linia (30) nie kończy na tej pętli", self.errors(rules))
         rules["terminus"][1]["stops"] = ["999905 Kościół 05"]
-        rules["lane"][0]["lines"] = ["20"]
         rules["lane"][1]["to"] = "999902 Kościół 02"
         errors = self.errors(rules)
         self.assertIn("przystanek 999905 to w rozkładzie 'Dalej 05', a nie 'Kościół 05'", errors)
         self.assertIn("na 999905 Kościół 05 nie kończy", errors)
-        self.assertIn("linia 20 nie jedzie między", errors)
-        self.assertIn("żadna linia nie jedzie bezpośrednio", errors)
+        self.assertIn("żadna linia nie jedzie bezpośrednio z 999904 Za 04 do 999902 Kościół 02", errors)
 
 
 class DrawTest(unittest.TestCase):

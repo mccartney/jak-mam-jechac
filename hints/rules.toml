@@ -85,15 +85,8 @@ to = "302702 Dolna 02"
 type = "text"
 text = "Zostajesz na tram-bus-pasie"
 
-[[lane]]   # 116, 166
-from = "709501 Łazienki Królewskie 01"
-to = "302601 Spacerowa 01"
-type = "enter"
-lane = [1432272819]
-text = "Przy Gagarina na tory, środkiem"
-
-[[lane]]   # 503, E-2
-from = "703701 Pl. Na Rozdrożu 01"
+[[lane]]
+from = ["709501 Łazienki Królewskie 01", "703701 Pl. Na Rozdrożu 01"]   # the latter: 503, E-2
 to = "302601 Spacerowa 01"
 type = "enter"
 lane = [1432272819]

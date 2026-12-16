@@ -19,7 +19,7 @@ PLACE_NAME = re.compile(r"[a-ząćęłńóśźż ]+")         # peron, chodnik
 MAX_COLUMNS, MAX_ROWS, MAX_TEXT = 9, 3, 80
 
 TERMINUS_KEYS = {"stops", "type", "layout", "text", "texts"}
-LANE_KEYS = {"from", "to", "type", "lane", "entries", "text", "lines"}
+LANE_KEYS = {"from", "to", "type", "lane", "entries", "text"}
 
 
 def stop_id(stop):
@@ -76,13 +76,18 @@ def every(rules):
     return rules.get("terminus", []) + rules.get("lane", [])
 
 
+def origins(rule):
+    """The stops a lane rule applies from: "from" is one, or a list."""
+    return rule["from"] if isinstance(rule["from"], list) else [rule["from"]]
+
+
 def stops_of(rule):
-    return rule.get("stops") or [rule["from"], rule["to"]]
+    return rule.get("stops") or [*origins(rule), rule["to"]]
 
 
 def key(rule):
     """Names the rule in messages and its snapshot file."""
-    return stop_id(rule["stops"][0]) if "stops" in rule else f"{stop_id(rule['from'])}-{stop_id(rule['to'])}"
+    return stop_id(rule["stops"][0]) if "stops" in rule else f"{stop_id(origins(rule)[0])}-{stop_id(rule['to'])}"
 
 
 def needs_snapshot(rule):
@@ -167,8 +172,8 @@ def _check_terminus(rule, errors):
 
 
 def _check_lane(rule, errors):
-    ok = [_typed(rule, n, str, errors, required=True) and _check_stop(rule[n], errors) for n in ("from", "to")]
-    if all(ok) and stop_id(rule["from"]) == stop_id(rule["to"]):
+    typed = [_typed(rule, "from", (str, list), errors, required=True), _typed(rule, "to", str, errors, required=True)]
+    if all(typed) and all([_check_stop(s, errors) for s in stops_of(rule)]) and rule["to"] in origins(rule):
         errors.append("'from' i 'to' to ten sam przystanek")
     _typed(rule, "text", str, errors, required=True)
     if _typed(rule, "type", str, errors, required=True):
@@ -181,10 +186,6 @@ def _check_lane(rule, errors):
             errors.append(f"'{name}' to lista numerów dróg (way) z OSM")
     if "entries" in rule and (rule.get("type") != "enter" or rule.get("lane", [None])[0] not in rule["entries"]):
         errors.append("'entries' wymaga type = \"enter\" i musi zawierać pierwszą drogę z 'lane'")
-    if _typed(rule, "lines", list, errors):
-        for line in rule["lines"]:
-            if not isinstance(line, str) or not is_line(line):
-                errors.append(f"{line!r} to nie linia")
 
 
 def _check_snapshot(rule, snapshot, errors):
@@ -224,30 +225,29 @@ def targets(rule):
     """What the rule applies to: (from, to, line), with None for any."""
     if "stops" in rule:
         return [(None, stop_id(s), l) for s in rule["stops"] for l in lines_of(rule) or [None]]
-    return [(stop_id(rule["from"]), stop_id(rule["to"]), l) for l in rule.get("lines", [None])]
+    return [(stop_id(s), stop_id(rule["to"]), None) for s in origins(rule)]
 
 
-def read_feed(feed, rules):
-    """What the rules need from the timetable: stop names, lines by final stop, and by pair of stops."""
-    pairs = {(stop_id(r["from"]), stop_id(r["to"])) for r in rules.get("lane", [])}
+def read_feed(feed):
+    """What the rules need from the timetable: stop names, lines by final stop, and the pairs of consecutive stops."""
     names = {s["stop_id"]: f"{s['stop_name']} {s['stop_code']}" for s in feed.rows("stops")}
     line_of = {t["trip_id"]: t["route_id"] for t in feed.rows("trips")}
-    ends, by_pair = defaultdict(set), defaultdict(set)
+    ends, pairs = defaultdict(set), set()
     trip = prev = None
     for st in feed.rows("stop_times"):   # in trip and stop order, as the feed has them
         if st["trip_id"] != trip:
             if trip:
                 ends[prev].add(line_of[trip])
             trip = st["trip_id"]
-        elif (prev, st["stop_id"]) in pairs:
-            by_pair[prev, st["stop_id"]].add(line_of[trip])
+        else:
+            pairs.add((prev, st["stop_id"]))
         prev = st["stop_id"]
     if trip:
         ends[prev].add(line_of[trip])
-    return names, ends, by_pair
+    return names, ends, pairs
 
 
-def check_feed(rules, names, ends, by_pair):
+def check_feed(rules, names, ends, pairs):
     """Rules that don't match the timetable: they'd never show, or show at the wrong stop."""
     out = []
     for rule in every(rules):
@@ -269,10 +269,8 @@ def check_feed(rules, names, ends, by_pair):
                 if not (lines & set(lines_of(rule)) if "layout" in rule else lines):
                     errors.append(f"na {stop} nie kończy żadna z tych linii")
         else:
-            lines = by_pair.get((stop_id(rule["from"]), stop_id(rule["to"])), set())
-            if not lines:
-                errors.append("żadna linia nie jedzie bezpośrednio między tymi przystankami")
-            for line in set(rule.get("lines", [])) - lines if lines else ():
-                errors.append(f"linia {line} nie jedzie między tymi przystankami")
+            for stop in origins(rule):
+                if (stop_id(stop), stop_id(rule["to"])) not in pairs:
+                    errors.append(f"żadna linia nie jedzie bezpośrednio z {stop} do {rule['to']}")
         out += [f"{key(rule)}: {e}" for e in errors]
     return out
