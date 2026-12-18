@@ -1,6 +1,5 @@
 [versions]
-# Last AGP 8.x; AGP 9 builds Kotlin in and drops the kotlin-android plugin.
-agp = "8.13.2"
+agp = "9.5.3"
 kotlin = "2.2.10"
 coreKtx = "1.18.0"
 lifecycleRuntimeKtx = "2.10.0"
@@ -31,5 +30,4 @@ json = { group = "org.json", name = "json", version.ref = "json" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
