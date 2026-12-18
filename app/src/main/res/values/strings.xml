@@ -64,5 +64,10 @@
     <string name="welcome_step_mapa">Aplikacja prowadzi od przystanku do przystanku. Zawsze widać trasę między poprzednim i następnym przystankiem, a obraz nie przeskakuje, więc wystarczy zerknąć kątem oka. Na końcu kursu sama przechodzi do następnego.</string>
     <string name="welcome_once">Włączasz raz, na początku pierwszego kółka albo przy wyjeździe z zajezdni, i dalej aplikacja prowadzi sama. Mapa potrzebuje dostępu do lokalizacji (GPS).</string>
     <string name="welcome_about">Aplikacja jest darmowa i rozwijana hobbystycznie, a jej kod źródłowy jest na wolnej licencji. Uwagi i pomysły:</string>
+    <string name="news_badge">Nowość w wersji 1.0</string>
+    <string name="news_title">Podpowiedzi pod mapą</string>
+    <string name="news_subtitle">Karta z podpowiedziami w nieoczywistych miejscach – bus-pasy, niektóre pętle</string>
+    <string name="news_lane">Przed tram-bus-pasem</string>
+    <string name="news_terminus">Na pętli</string>
     <string name="welcome_start">Zaczynamy</string>
 </resources>
